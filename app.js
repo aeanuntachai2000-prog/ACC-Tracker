@@ -28,7 +28,7 @@ const pageMeta = {
   dashboard: ["Dashboard", "ภาพรวมการจัดการงานบัญชีของทุกบริษัท", "▦"],
   companies: ["Companies", "จัดการข้อมูลและภาพรวมของบริษัททั้งหมด", "▤"],
   tasks: ["Tasks", "ติดตามและจัดการงานบัญชีทุกบริษัท", "☷"],
-  import: ["Excel Import", "ตรวจสอบไฟล์ Excel ก่อนนำเข้าระบบ", "file-spreadsheet"],
+  import: ["Google Sheet Sync", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
   calendar: ["Calendar", "ปฏิทินกำหนดส่งและตารางงาน", "▦"],
   reports: ["Reports", "รายงานและวิเคราะห์ผลการดำเนินงาน", "▥"],
   documents: ["Documents", "จัดเก็บและค้นหาเอกสารประกอบงาน", "▧"],
@@ -45,6 +45,7 @@ let toastTimer;
 let isLoading;
 let taskTypes = [];
 let taskStatuses = [];
+let taskStatusGroups = [];
 let companies = [];
 let tasks = [];
 let currentUser = null;
@@ -530,7 +531,58 @@ async function loadTaskStatuses() {
   return taskStatuses;
 }
 
-/* 9. UPDATE NAVIGATION COUNTS */
+/* 11b. STATUS SETS PER TASK GROUP (task_status_groups) */
+const TASK_GROUP_ORDER = [
+  "เริ่มต้นเดือน", "รับเอกสาร", "ออกเอกสาร", "ยื่นแบบรายเดือน", "ยื่นแบบประจำปี", "อื่น ๆ"
+];
+
+async function loadTaskStatusGroups() {
+  const { data, error } = await sbClient
+    .from("task_status_groups")
+    .select("*")
+    .order("sort_order", { ascending: true });
+
+  if (error) {
+    console.warn("task_status_groups not available:", error.message);
+    taskStatusGroups = [];
+    return taskStatusGroups;
+  }
+
+  taskStatusGroups = data || [];
+  return taskStatusGroups;
+}
+
+/** กลุ่มของประเภทงาน (จาก task_types.group_name) */
+function taskGroupOf(taskType) {
+  const type = taskTypes.find(t => t.name === taskType);
+  return (type && type.group_name) || "อื่น ๆ";
+}
+
+/** ลำดับของประเภทงาน (จาก task_types.sort_order) */
+function taskTypeOrder(taskType) {
+  const type = taskTypes.find(t => t.name === taskType);
+  return type ? Number(type.sort_order) || 0 : 999;
+}
+
+/** สถานะที่เลือกได้สำหรับงานประเภทนี้ */
+function statusOptionsFor(taskType) {
+  const group = taskGroupOf(taskType);
+  let list = taskStatusGroups.filter(s => s.group_name === group);
+  if (!list.length) list = taskStatusGroups.filter(s => s.group_name === "*");
+  return list.length ? list.map(s => s.status) : TASK_STATUSES;
+}
+
+/** สถานะนี้นับเป็นสถานะหลักไหน (ยังไม่เริ่ม / กำลังดำเนินการ / เสร็จแล้ว / ไม่เกี่ยวข้อง) */
+function statusLevel(status) {
+  const found = taskStatuses.find(s => s.name === status);
+  return (found && found.count_as) || status;
+}
+
+/** ทุกสถานะที่ใช้งาน (สำหรับตัวกรอง) */
+function allStatusNames() {
+  const active = taskStatuses.filter(s => s.is_active !== false).map(s => s.name);
+  return active.length ? active : TASK_STATUSES;
+}
 
 
 /* 9. UPDATE NAVIGATION COUNTS */
@@ -611,10 +663,11 @@ function renderDashboardData() {
 
   // Count by status using fetched taskStatuses
   const statusMap = {};
-  taskStatuses.forEach(s => { statusMap[s.name] = 0; });
+  TASK_STATUSES.forEach(name => { statusMap[name] = 0; });
   filteredTasks.forEach(t => {
-    if (statusMap[t.status] !== undefined) {
-      statusMap[t.status]++;
+    const level = statusLevel(t.status);
+    if (statusMap[level] !== undefined) {
+      statusMap[level]++;
     }
   });
 
@@ -740,12 +793,12 @@ function renderDashboardData() {
 
       // จำนวนบริษัทที่มีงานและไม่ใช่สถานะไม่เกี่ยวข้อง
       const relevantCompanies = Object.values(companyGroups).filter(company =>
-        company.tasks.some(task => task.status !== "ไม่เกี่ยวข้อง")
+        company.tasks.some(task => statusLevel(task.status) !== "ไม่เกี่ยวข้อง")
       );
 
       // จำนวนบริษัทที่ทำงานเสร็จแล้ว
       const typeCompleted = relevantCompanies.filter(company =>
-        company.tasks.every(task => task.status === "เสร็จแล้ว" || task.status === "ไม่เกี่ยวข้อง")
+        company.tasks.every(task => statusLevel(task.status) === "เสร็จแล้ว" || statusLevel(task.status) === "ไม่เกี่ยวข้อง")
       ).length;
 
       // จำนวนบริษัทที่ต้องทำงานจริง
@@ -781,18 +834,18 @@ function renderDashboardData() {
           <div class="task-group-items">
             ${Object.values(companyGroups).map(company => {
               const companyCompleted = company.tasks.filter(
-                task => task.status === "เสร็จแล้ว"
+                task => statusLevel(task.status) === "เสร็จแล้ว"
               ).length;
 
               if (taskViewMode === "month") {
                 const task = company.tasks[0];
 
                 // ไม่แสดงบริษัทที่สถานะไม่เกี่ยวข้อง
-                if (!task || task.status === "ไม่เกี่ยวข้อง") {
+                if (!task || statusLevel(task.status) === "ไม่เกี่ยวข้อง") {
                   return "";
                 }
 
-                const statusClass = task.status === "เสร็จแล้ว"
+                const statusClass = statusLevel(task.status) === "เสร็จแล้ว"
                   ? "status-done"
                   : "";
 
@@ -887,8 +940,8 @@ function renderDashboardData() {
       };
     }
     companyMap[cid].total++;
-    if (t.status === "เสร็จแล้ว") companyMap[cid].completed++;
-    if (t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ") companyMap[cid].pending++;
+    if (statusLevel(t.status) === "เสร็จแล้ว") companyMap[cid].completed++;
+    if (statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ") companyMap[cid].pending++;
     companyMap[cid].tasks.push(t);
   });
 
@@ -945,33 +998,30 @@ function renderPendingTasks() {
   );
 
   const pendingTasks = allMonthTasks.filter(t =>
-    t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ"
+    statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ"
   );
 
   function countByStatus(taskList) {
     return {
       total: taskList.length,
-      completed: taskList.filter(t => t.status === "เสร็จแล้ว").length,
-      inProgress: taskList.filter(t => t.status === "กำลังดำเนินการ").length,
-      notStarted: taskList.filter(t => t.status === "ยังไม่เริ่ม").length,
-      notRelevant: taskList.filter(t => t.status === "ไม่เกี่ยวข้อง").length
+      completed: taskList.filter(t => statusLevel(t.status) === "เสร็จแล้ว").length,
+      inProgress: taskList.filter(t => statusLevel(t.status) === "กำลังดำเนินการ").length,
+      notStarted: taskList.filter(t => statusLevel(t.status) === "ยังไม่เริ่ม").length,
+      notRelevant: taskList.filter(t => statusLevel(t.status) === "ไม่เกี่ยวข้อง").length
     };
   }
 
   function progressPercent(taskList) {
-    const relevant = taskList.filter(t => t.status !== "ไม่เกี่ยวข้อง").length;
-    const completed = taskList.filter(t => t.status === "เสร็จแล้ว").length;
+    const relevant = taskList.filter(t => statusLevel(t.status) !== "ไม่เกี่ยวข้อง").length;
+    const completed = taskList.filter(t => statusLevel(t.status) === "เสร็จแล้ว").length;
     return relevant ? (completed / relevant * 100) : 0;
   }
 
   function categorizeTaskType(taskType) {
-    const tt = String(taskType || "");
-    if (tt.includes("ภ.พ.30") || tt.includes("VAT")) return "VAT";
-    if (tt.includes("ภ.ง.ด.")) return "ภาษีหัก ณ ที่จ่าย";
-    return "งานบัญชีประจำเดือน";
+    return taskGroupOf(taskType);
   }
 
-  const categoryOrder = ["ภาษีหัก ณ ที่จ่าย", "VAT", "งานบัญชีประจำเดือน"];
+  const categoryOrder = TASK_GROUP_ORDER;
 
   const allTaskTypes = [...new Set(pendingTasks.map(t => t.task_type).filter(Boolean))];
 
@@ -1057,7 +1107,7 @@ function renderPendingTasks() {
             <div class="task-companies">
               ${Object.entries(companies).map(([cid, comp]) => {
                 const compTasks = comp.tasks.filter(t => categorizeTaskType(t.task_type) === category);
-                const compPending = compTasks.filter(t => t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ");
+                const compPending = compTasks.filter(t => statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ");
                 if (compPending.length === 0) return "";
 
                 return `
@@ -1081,7 +1131,7 @@ function renderPendingTasks() {
                           </div>
                           <div class="task-meta">
                             <select class="filter-chip task-status-select" data-task-id="${escapeHTML(task.task_id)}" style="max-width:170px">
-                              ${TASK_STATUSES.map(status => `
+                              ${statusOptionsFor(task.task_type).map(status => `
                                 <option value="${escapeHTML(status)}" ${task.status === status ? "selected" : ""}>
                                   ${escapeHTML(status)}
                                 </option>
@@ -1146,11 +1196,11 @@ function renderTasksByStatus(filterType) {
   let title = "";
 
   if (filterType === "completed") {
-    filteredTasks = allMonthTasks.filter(t => t.status === "เสร็จแล้ว");
+    filteredTasks = allMonthTasks.filter(t => statusLevel(t.status) === "เสร็จแล้ว");
     title = "งานเสร็จแล้ว";
   } else if (filterType === "pending") {
     filteredTasks = allMonthTasks.filter(t =>
-      t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ"
+      statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ"
     );
     title = "งานยังไม่เสร็จ";
   } else {
@@ -1159,13 +1209,10 @@ function renderTasksByStatus(filterType) {
   }
 
   function categorizeTaskType(taskType) {
-    const tt = String(taskType || "");
-    if (tt.includes("ภ.พ.30") || tt.includes("VAT")) return "VAT";
-    if (tt.includes("ภ.ง.ด.")) return "ภาษีหัก ณ ที่จ่าย";
-    return "งานบัญชีประจำเดือน";
+    return taskGroupOf(taskType);
   }
 
-  const categoryOrder = ["ภาษีหัก ณ ที่จ่าย", "VAT", "งานบัญชีประจำเดือน"];
+  const categoryOrder = TASK_GROUP_ORDER;
 
   pageContent.innerHTML = `
     <div class="page-heading">
@@ -1242,20 +1289,17 @@ function renderCompanyDashboard(companyId) {
   const companyCode = companyTasks[0]?.company_code || "";
 
   const total = companyTasks.length;
-  const completed = companyTasks.filter(t => t.status === "เสร็จแล้ว").length;
+  const completed = companyTasks.filter(t => statusLevel(t.status) === "เสร็จแล้ว").length;
   const pending = companyTasks.filter(t =>
-    t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ"
+    statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ"
   ).length;
   const pct = total ? (completed / total * 100) : 0;
 
   function categorizeTaskType(taskType) {
-    const tt = String(taskType || "");
-    if (tt.includes("ภ.พ.30") || tt.includes("VAT")) return "VAT";
-    if (tt.includes("ภ.ง.ด.")) return "ภาษีหัก ณ ที่จ่าย";
-    return "งานบัญชีประจำเดือน";
+    return taskGroupOf(taskType);
   }
 
-  const categoryOrder = ["ภาษีหัก ณ ที่จ่าย", "VAT", "งานบัญชีประจำเดือน"];
+  const categoryOrder = TASK_GROUP_ORDER;
 
   pageContent.innerHTML = `
     <div class="page-heading">
@@ -1295,7 +1339,7 @@ function renderCompanyDashboard(companyId) {
         const typeTasks = companyTasks.filter(t => categorizeTaskType(t.task_type) === category);
         if (typeTasks.length === 0) return "";
 
-        const typeCompleted = typeTasks.filter(t => t.status === "เสร็จแล้ว").length;
+        const typeCompleted = typeTasks.filter(t => statusLevel(t.status) === "เสร็จแล้ว").length;
         const typePct = typeTasks.length ? (typeCompleted / typeTasks.length * 100) : 0;
 
         return `
@@ -1318,7 +1362,7 @@ function renderCompanyDashboard(companyId) {
                   </div>
                   <div class="task-meta">
                     <select class="filter-chip task-status-select" data-task-id="${escapeHTML(task.task_id)}" style="max-width:170px">
-                      ${TASK_STATUSES.map(status => `
+                      ${statusOptionsFor(task.task_type).map(status => `
                         <option value="${escapeHTML(status)}" ${task.status === status ? "selected" : ""}>
                           ${escapeHTML(status)}
                         </option>
@@ -1373,20 +1417,17 @@ function filterPendingByCompany(companyId) {
     String(t.buddhist_year) === String(taxYear) &&
     String(t.month) === String(taxMonth) &&
     String(t.company_id) === String(companyId) &&
-    (t.status === "ยังไม่เริ่ม" || t.status === "กำลังดำเนินการ")
+    (statusLevel(t.status) === "ยังไม่เริ่ม" || statusLevel(t.status) === "กำลังดำเนินการ")
   );
 
   const companyName = getTaskCompanyName(companyTasks[0]) || companyId;
   const companyCode = companyTasks[0]?.company_code || "";
 
   function categorizeTaskType(taskType) {
-    const tt = String(taskType || "");
-    if (tt.includes("ภ.พ.30") || tt.includes("VAT")) return "VAT";
-    if (tt.includes("ภ.ง.ด.")) return "ภาษีหัก ณ ที่จ่าย";
-    return "งานบัญชีประจำเดือน";
+    return taskGroupOf(taskType);
   }
 
-  const categoryOrder = ["ภาษีหัก ณ ที่จ่าย", "VAT", "งานบัญชีประจำเดือน"];
+  const categoryOrder = TASK_GROUP_ORDER;
 
   pageContent.innerHTML = `
     <div class="page-heading">
@@ -1419,7 +1460,7 @@ function filterPendingByCompany(companyId) {
                   </div>
                   <div class="task-meta">
                     <select class="filter-chip task-status-select" data-task-id="${escapeHTML(task.task_id)}" style="max-width:170px">
-                      ${TASK_STATUSES.map(status => `
+                      ${statusOptionsFor(task.task_type).map(status => `
                         <option value="${escapeHTML(status)}" ${task.status === status ? "selected" : ""}>
                           ${escapeHTML(status)}
                         </option>
@@ -2491,8 +2532,8 @@ function renderModule(page) {
   }
 
   if (page === "import") {
-  renderExcelImportPage();
-  return;
+    renderSyncInfoPage();
+    return;
   }
 
   const [title, desc, icon] = pageMeta[page];
@@ -2520,6 +2561,45 @@ function renderModule(page) {
   `;
 
   location.hash = page;
+}
+
+
+/* 11c. SYNC INFO PAGE (แทนหน้า Excel Import เดิม) */
+function renderSyncInfoPage() {
+  const latest = tasks
+    .map(t => t.last_modified_at)
+    .filter(Boolean)
+    .sort()
+    .pop();
+  const latestText = latest
+    ? new Date(latest).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })
+    : "-";
+
+  pageContent.innerHTML = `
+    <div class="page-heading">
+      <div>
+        <div class="eyebrow">ACC TRACKER / SYNC</div>
+        <h1>Google Sheet Sync</h1>
+        <p>ข้อมูลงานซิงก์กับ Google Sheet "AE ACCOUNTING WORK TRACKER" อัตโนมัติทุก 10 นาที</p>
+      </div>
+    </div>
+
+    <div class="module-view">
+      <div class="module-empty">
+        <div class="empty-icon">⇄</div>
+        <strong>แก้ได้ทั้งสองที่</strong>
+        <p>
+          เปลี่ยนสถานะในแอปนี้ → ชีตอัปเดตในรอบ sync ถัดไป<br>
+          แก้ในชีต → แอปเห็นหลัง sync (หรือกดเมนู ⚔️ SYSTEM → 🔄 Sync กับแอปตอนนี้)<br>
+          ถ้าแก้งานเดียวกันทั้งสองที่ ระบบใช้ค่าที่แก้ล่าสุด
+        </p>
+        <p class="muted small">ข้อมูลล่าสุดในแอป: ${escapeHTML(latestText)} · งานทั้งหมด ${formatNumber(tasks.length)} รายการ</p>
+        <button class="filter-chip" onclick="location.reload()">โหลดข้อมูลใหม่</button>
+      </div>
+    </div>
+  `;
+
+  location.hash = "import";
 }
 
 
@@ -2675,7 +2755,7 @@ function renderTasksPage() {
 
         <select class="filter-chip" id="taskStatusFilter">
           <option value="">ทุกสถานะ</option>
-          ${TASK_STATUSES.map(status => `
+          ${allStatusNames().map(status => `
             <option value="${escapeHTML(status)}">
               ${escapeHTML(status)}
             </option>
@@ -2851,7 +2931,7 @@ function renderTaskTable() {
                   data-task-id="${escapeHTML(task.task_id)}"
                   style="max-width:170px"
                 >
-                  ${TASK_STATUSES.map(status => `
+                  ${statusOptionsFor(task.task_type).map(status => `
                     <option
                       value="${escapeHTML(status)}"
                       ${task.status === status ? "selected" : ""}
@@ -2890,8 +2970,6 @@ function renderTaskTable() {
 /* 14. UPDATE TASK STATUS */
 
 async function updateTaskStatus(taskId, newStatus, selectElement) {
-  if (!TASK_STATUSES.includes(newStatus)) return;
-
   const task = tasks.find(t =>
     String(t.task_id) === String(taskId)
   );
@@ -2900,6 +2978,8 @@ async function updateTaskStatus(taskId, newStatus, selectElement) {
     showToast("ไม่พบข้อมูลงาน");
     return;
   }
+
+  if (!statusOptionsFor(task.task_type).includes(newStatus)) return;
 
   const previousStatus = task.status;
 
@@ -3127,8 +3207,17 @@ async function startApplication() {
       loadCompanies(),
       loadTasks(),
       loadTaskTypes(),
-      loadTaskStatuses()
+      loadTaskStatuses(),
+      loadTaskStatusGroups()
     ]);
+
+    // เรียงงานตาม ปี → เดือน → บริษัท → ลำดับประเภทงาน (เหมือนในชีต)
+    tasks.sort((a, b) =>
+      (Number(a.buddhist_year) - Number(b.buddhist_year)) ||
+      (Number(a.month) - Number(b.month)) ||
+      String(a.company_id).localeCompare(String(b.company_id)) ||
+      (taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
+    );
 
     updateNavigationCounts();
 
