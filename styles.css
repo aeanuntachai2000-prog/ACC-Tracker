@@ -1683,3 +1683,8 @@ html,body{background:#07080D}
 }
 @media (min-width:701px){.nav-lens{display:none}}
 @media (max-width:700px){.main-area{padding-bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* แถบล่างชิดขอบจอเท่า Cashfull: ระยะ = safe area - 14px (ไม่น้อยกว่า 10px) */
+@media (max-width:700px){
+  nav.mobile-nav{bottom:max(calc(env(safe-area-inset-bottom) - 14px),10px)}
+  .main-area{padding-bottom:calc(72px + max(calc(env(safe-area-inset-bottom) - 14px),10px))}
+}
