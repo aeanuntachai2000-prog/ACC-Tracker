@@ -1696,3 +1696,6 @@ html,body{background:#07080D}
 @keyframes tlTurn{0%{transform:rotate(0)}30%,100%{transform:rotate(90deg)}}
 @keyframes tlPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
 @media (prefers-reduced-motion:reduce){.topbar-logo .tl-outer,.topbar-logo .tl-core{animation:none}}
+/* iOS (แอปที่เพิ่มลงหน้าโฮม): 100vh สูงกว่าพื้นที่จริงเท่าแถบสถานะ ทำให้หน้าที่พอดีจอยังเลื่อนขึ้นลงได้
+   ใช้ 100dvh (ความสูงที่มองเห็นจริง) แทน */
+body,.app-shell,.main-area{min-height:100vh;min-height:100dvh}
