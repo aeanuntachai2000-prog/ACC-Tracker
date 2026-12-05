@@ -1603,6 +1603,7 @@ function initMonthControl() {
 
 function setActive(page) {
   currentPage = page;
+  v2RenderTopbarPeriod(false);    // หน้าที่ใช้งวดจะแสดงแถบเองตอนวาด
 
   document.querySelectorAll("[data-page]").forEach(el => {
     el.classList.toggle("active", el.dataset.page === page);
@@ -3651,16 +3652,23 @@ function v2DueLabel(task) {
 }
 
 function v2MonthSwitcher() {
+  // แถบงวดย้ายไปอยู่บนแถบด้านบน (ข้างจุดสถานะการเชื่อมต่อ)
+  v2RenderTopbarPeriod(true);
+  return "";
+}
+
+function v2RenderTopbarPeriod(show) {
+  const slot = document.getElementById("topbarPeriod");
+  if (!slot) return;
+  slot.hidden = !show;
+  if (!show) { slot.innerHTML = ""; return; }
   const tax = getTaxMonth();
-  return `
-    <div class="v2-month">
-      <button class="v2-icon-btn" onclick="v2ShiftMonth(-1)" aria-label="เดือนก่อนหน้า">‹</button>
-      <div class="v2-month-text">
-        <strong>งวด ${THAI_MONTHS_SHORT[tax.month - 1]} ${tax.year}</strong>
-        <span>· ทำงาน ${THAI_MONTHS_SHORT[currentMonthIndex]}</span>
-      </div>
-      <button class="v2-icon-btn" onclick="v2ShiftMonth(1)" aria-label="เดือนถัดไป">›</button>
-    </div>`;
+  slot.innerHTML = `
+    <button class="tp-btn" onclick="v2ShiftMonth(-1)" aria-label="งวดก่อนหน้า">‹</button>
+    <span class="tp-text" title="ทำงานเดือน ${THAI_MONTHS[currentMonthIndex]} ${currentBuddhistYear}">
+      <small>งวด</small> ${THAI_MONTHS_SHORT[tax.month - 1]} ${String(tax.year).slice(2)}
+    </span>
+    <button class="tp-btn" onclick="v2ShiftMonth(1)" aria-label="งวดถัดไป">›</button>`;
 }
 
 function v2ShiftMonth(delta) {

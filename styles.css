@@ -1516,3 +1516,14 @@ body {
 .v2-task{padding:10px 0}
 .v2-company-head h1{font-size:21px}
 @media (max-width:700px){.v2-big{font-size:40px}.page-content{padding-top:14px}}
+/* แถบงวดบนแถบด้านบน */
+.topbar-period{display:flex;align-items:center;gap:2px;background:#1d2123;border:1px solid #303639;border-radius:20px;padding:2px}
+.topbar-period[hidden]{display:none}
+.tp-btn{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--gold-light);font-size:18px;line-height:1}
+.tp-btn:active{background:#2a2e30}
+.tp-text{font-size:13px;font-weight:600;white-space:nowrap;padding:0 2px}
+.tp-text small{font-size:11px;color:var(--muted);font-weight:400}
+@media (max-width:700px){
+  .breadcrumb>span,.breadcrumb>b{display:none}   /* ซ่อน "Workspace /" ให้มีที่ */
+  .topbar-actions{gap:10px}
+}
