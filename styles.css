@@ -1607,3 +1607,10 @@ body{background:
 /* ปุ่มสถานะนูน */
 .v2-st{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.35)}
 .v2-st.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 4px rgba(0,0,0,.25),0 2px 0 rgba(0,0,0,.4)}
+
+/* ==========================================
+   พื้นหลังอวกาศแบบ Cashfull (space.js วาดลง canvas)
+========================================== */
+html,body{background:#07080D}
+#space{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+.app-shell{position:relative;z-index:1}

@@ -3032,7 +3032,12 @@ async function updateTaskStatus(taskId, newStatus, selectElement) {
   }
 
   // UPDATE สำเร็จแล้ว จึงปรับข้อมูลในแอป
+  const sameCompany = () => v2PeriodTasks().filter(t => String(t.company_id) === String(task.company_id));
+  const wasComplete = v2Stats(sameCompany()).left === 0;
   task.status = newStatus;
+  // บริษัทนี้ปิดงานครบงวดพอดี → วาร์ปพื้นหลัง
+  const nowStats = v2Stats(sameCompany());
+  if (!wasComplete && nowStats.required > 0 && nowStats.left === 0 && window.ACCSpace) window.ACCSpace.warp(1100);
 
   // Step 2: INSERT task_history
   const { error: historyError } = await sbClient
