@@ -235,12 +235,12 @@ function createLoginScreen() {
         width: 58px;
         height: 58px;
         border-radius: 16px;
-        background: #b99a60;
-        color: #171717;
-        font-size: 22px;
-        font-weight: 800;
+        background: #15181b;
+        border: 1.5px solid #4a4130;
         margin-bottom: 14px;
       }
+
+      #accLoginOverlay .login-logo svg { width: 44px; height: 44px; }
 
       #accLoginOverlay h2 {
         margin: 0;
@@ -307,10 +307,15 @@ function createLoginScreen() {
 
     <div class="login-card">
       <div class="login-brand">
-        <div class="login-logo">AT</div>
+        <div class="login-logo"><svg viewBox="0 0 64 64" aria-hidden="true">
+            <g class="ic-outer"><circle cx="32" cy="32" r="21" fill="none" stroke="#e2c987" stroke-width="4"/>
+            <path d="M32 7v5M32 52v5M7 32h5M52 32h5" stroke="#c6a45b" stroke-width="3" stroke-linecap="round"/></g>
+            <circle cx="32" cy="32" r="13" fill="none" stroke="#7d6a43" stroke-width="4"/>
+            <circle class="ic-core" cx="32" cy="32" r="6" fill="#e2c987"/>
+          </svg></div>
         <h2>ACC Tracker</h2>
         <div class="login-subtitle">
-          Accounting Work Management
+          ครบถ้วน · ทันเวลา · ถูกต้อง
         </div>
       </div>
 
