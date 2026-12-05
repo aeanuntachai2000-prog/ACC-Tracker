@@ -3594,7 +3594,8 @@ function v2FilingWindow(task) {
     const end = new Date(endYear, fye, 0);               // วันสุดท้ายของเดือนปิดรอบ
     const due = new Date(end); due.setDate(due.getDate() + 150);
     const start = new Date(end); start.setDate(start.getDate() + 1);
-    return { start, due };
+    const opened = v2CompanyStart(task.company_id);
+    return { start, due, notRequired: !!opened && opened > end };   // รอบบัญชีนี้ยังไม่ได้เปิดบริษัท
   }
 
   // ภ.ง.ด.51: ภายใน 2 เดือนนับจากวันสุดท้ายของครึ่งปีแรก
@@ -3603,7 +3604,10 @@ function v2FilingWindow(task) {
   const halfEnd = new Date(halfYear, half, 0);
   const start = new Date(halfEnd); start.setDate(start.getDate() + 1);
   const due = new Date(y, m, 0);                         // สิ้นเดือนที่ต้องยื่น
-  return { start, due };
+  // รอบบัญชีแรกที่ไม่ครบ 12 เดือน (เปิดบริษัทหลังวันเริ่มรอบ) ไม่ต้องยื่น ภ.ง.ด.51
+  const fyStart = new Date(halfYear, half - 6, 1);
+  const opened = v2CompanyStart(task.company_id);
+  return { start, due, notRequired: !!opened && opened > fyStart };
 }
 
 /**
@@ -3615,14 +3619,23 @@ function v2PeriodTasks() {
   const workStart = new Date(currentBuddhistYear - 543, currentMonthIndex, 1);
   const workEnd = new Date(currentBuddhistYear - 543, currentMonthIndex + 1, 0);
   const monthly = v2MonthTasks().filter(t => taskGroupOf(t.task_type) !== "ยื่นแบบประจำปี");
+  // แบบประจำปี: แสดงเฉพาะรอบบัญชีปัจจุบัน — ตั้งแต่ปิดรอบ (ครึ่งปี/ทั้งปี) ถึงเดือนที่ครบกำหนด
+  // รอบที่ผ่านไปแล้วไม่แสดงซ้ำ และข้ามรอบที่บริษัทยังไม่ได้เริ่มกิจการ
   const annual = tasks.filter(t => {
     const w = v2FilingWindow(t);
-    if (!w) return false;
-    if (w.start <= workEnd && w.due >= workStart) return true;
-    const open = !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status));
-    return open && w.due < workStart && w.due >= new Date(workStart.getFullYear() - 1, workStart.getMonth(), 1);
+    if (!w || w.notRequired) return false;
+    const dueMonthEnd = new Date(w.due.getFullYear(), w.due.getMonth() + 1, 0);
+    return w.start <= workEnd && dueMonthEnd >= workStart;
   });
   return monthly.concat(annual);
+}
+
+/** วันเริ่มกิจการ (companies.start_date) หรือ null */
+function v2CompanyStart(companyId) {
+  const c = companies.find(x => String(x.company_id) === String(companyId));
+  if (!c || !c.start_date) return null;
+  const d = new Date(c.start_date);
+  return isNaN(d) ? null : d;
 }
 
 /** "ส่ง 15 ธ.ค." สำหรับงานยื่นแบบรายเดือน */
@@ -3959,7 +3972,7 @@ function renderDueCalendar() {
     <div class="v2">
       ${v2MonthSwitcher()}
       ${days.length ? days.map(dayCard).join("") : `<p class="v2-empty">งวดนี้ไม่มีแบบภาษีที่ต้องยื่น</p>`}
-      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30 · ภ.ง.ด.50 = 150 วันหลังปิดรอบ · ภ.ง.ด.51 = 2 เดือนหลังครึ่งปี (แสดงตั้งแต่ปิดรอบ)</p>
+      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30 · ภ.ง.ด.50 = 150 วันหลังปิดรอบ · ภ.ง.ด.51 = 2 เดือนหลังครึ่งปี (แสดงเฉพาะรอบบัญชีปัจจุบัน)</p>
     </div>
   `;
 }
