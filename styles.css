@@ -1636,3 +1636,22 @@ html,body{background:#07080D}
 .v2-home .v2-tax-row{padding:5px 2px 6px}
 .v2-home .v2-tax-row strong{font-size:13px}
 .v2-home .v2-tax-row .v2-bar.thin{margin-top:4px}
+
+/* ==========================================
+   หน้างานของบริษัทแบบกระชับ
+========================================== */
+.v2-ctasks{gap:6px}
+.v2-ctasks .v2-back{padding:2px 0;font-size:14px}
+.v2-ctasks .v2-company-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.v2-ctasks .v2-company-head h1{font-size:20px;line-height:1.25}
+.v2-ctasks .v2-company-head .v2-muted{font-size:11px}
+.v2-ctasks > .v2-card:not(.v2-tasks){padding:9px 14px 10px}
+.v2-ctasks > .v2-card:not(.v2-tasks) .v2-bar{margin-top:6px;height:6px}
+.v2-ctasks .v2-h{margin:4px 4px -1px;font-size:12px}
+.v2-ctasks .v2-tasks{padding:0 12px}
+.v2-ctasks .v2-task{padding:8px 0 9px}
+.v2-ctasks .v2-task strong{font-size:14px}
+.v2-ctasks .v2-status-set{margin-top:6px;gap:5px}
+.v2-ctasks .v2-st{min-height:34px;padding:2px 4px;border-radius:10px;font-size:12px;line-height:1.2}
+.v2-ctasks .v2-task-note{margin-top:5px}
+.v2-ctasks{margin-top:-6px}
