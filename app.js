@@ -568,7 +568,9 @@ function taskTypeOrder(taskType) {
 /** สถานะที่เลือกได้สำหรับงานประเภทนี้ */
 function statusOptionsFor(taskType) {
   const group = taskGroupOf(taskType);
-  let list = taskStatusGroups.filter(s => s.group_name === group);
+  // ชุดของงานนั้นเอง (เช่น Statement) มาก่อนชุดของกลุ่ม
+  let list = taskStatusGroups.filter(s => s.group_name === taskType);
+  if (!list.length) list = taskStatusGroups.filter(s => s.group_name === group);
   if (!list.length) list = taskStatusGroups.filter(s => s.group_name === "*");
   return list.length ? list.map(s => s.status) : TASK_STATUSES;
 }
