@@ -34,7 +34,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: #111416;
+      background: #15181b;
       color: #fff;
       font-family: inherit;
       opacity: 1;
@@ -51,28 +51,37 @@
     }
 
     .splash-logo {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 64px;
-      height: 64px;
-      border-radius: 18px;
-      background: #b99a60;
-      color: #171717;
-      font-size: 26px;
-      font-weight: 800;
-      margin-bottom: 14px;
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 18px;
+      border-radius: 28px;
+      background: #15181b;
+      border: 1.5px solid #4a4130;
+      display: grid;
+      place-items: center;
+    }
+
+    .splash-logo svg { width: 84px; height: 84px; overflow: visible; }
+    .splash-logo .ic-outer { transform-origin: 32px 32px; animation: splashTurn 2.4s cubic-bezier(.6,0,.4,1) infinite; }
+    .splash-logo .ic-core { transform-origin: 32px 32px; animation: splashPulse 1.2s ease-in-out infinite; }
+
+    @keyframes splashTurn { 0% { transform: rotate(0); } 60%,100% { transform: rotate(90deg); } }
+    @keyframes splashPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+    @media (prefers-reduced-motion: reduce) {
+      .splash-logo .ic-outer, .splash-logo .ic-core { animation: none; }
     }
 
     .splash-title {
       margin: 0;
       font-size: 24px;
       font-weight: 700;
+      color: #f2f0e9;
       letter-spacing: 0.5px;
     }
 
     .splash-subtitle {
-      color: #a0a7a5;
+      color: #c6a45b;
+      letter-spacing: 1px;
       font-size: 13px;
       margin-top: 8px;
     }
@@ -104,11 +113,15 @@
 <body>
   <div id="accLoadingScreen">
     <div class="splash-brand">
-      <div class="splash-logo">AT</div>
+      <div class="splash-logo"><svg viewBox="0 0 64 64" aria-hidden="true">
+  <g class="ic-outer"><circle cx="32" cy="32" r="21" fill="none" stroke="#e2c987" stroke-width="4"/>
+  <path d="M32 7v5M32 52v5M7 32h5M52 32h5" stroke="#c6a45b" stroke-width="3" stroke-linecap="round"/></g>
+  <circle cx="32" cy="32" r="13" fill="none" stroke="#7d6a43" stroke-width="4"/>
+  <circle class="ic-core" cx="32" cy="32" r="6" fill="#e2c987"/>
+</svg></div>
       <div class="splash-title">ACC Tracker</div>
-      <div class="splash-subtitle">Accounting Work Management</div>
+      <div class="splash-subtitle">ครบถ้วน · ทันเวลา · ถูกต้อง</div>
     </div>
-    <div class="splash-spinner"></div>
     <div class="splash-message">กำลังตรวจสอบการเข้าสู่ระบบ</div>
   </div>
 
@@ -118,7 +131,12 @@
     <aside class="sidebar" id="sidebar" aria-label="เมนูหลัก">
 
       <div class="brand">
-        <div class="brand-mark">AT</div>
+        <div class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true">
+  <g class="ic-outer"><circle cx="32" cy="32" r="21" fill="none" stroke="#e2c987" stroke-width="4"/>
+  <path d="M32 7v5M32 52v5M7 32h5M52 32h5" stroke="#c6a45b" stroke-width="3" stroke-linecap="round"/></g>
+  <circle cx="32" cy="32" r="13" fill="none" stroke="#7d6a43" stroke-width="4"/>
+  <circle class="ic-core" cx="32" cy="32" r="6" fill="#e2c987"/>
+</svg></div>
         <div class="brand-copy">
           <strong>ACC</strong>
           <span>TRACKER</span>
