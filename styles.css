@@ -1549,3 +1549,68 @@ body {
 .v2-tax-row.done .v2-pct{color:#00e5ff}
 .v2-tax-row.soon .v2-pct{color:#ffc857}
 .v2-tax-row.late .v2-pct{color:#ff9aad}
+/* แสงวิ่งผ่านหลอดที่ยังไม่ครบ */
+.v2-bar.shine span{position:relative;overflow:hidden}
+.v2-bar.shine span::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:45%;
+  background:linear-gradient(90deg,transparent,rgba(255,243,207,.75),transparent);
+  animation:v2Shine 2.6s ease-in-out infinite;animation-delay:var(--shine-delay,0s)}
+@keyframes v2Shine{0%{left:-45%}55%,100%{left:110%}}
+@media (prefers-reduced-motion:reduce){.v2-bar.shine span::after{animation:none;display:none}}
+/* ==========================================
+   กระจกใส (glass) สำหรับการ์ด V2
+========================================== */
+body{background:
+  radial-gradient(60% 40% at 85% 8%,rgba(198,164,91,.18),transparent 70%),
+  radial-gradient(55% 35% at 5% 45%,rgba(0,194,214,.10),transparent 70%),
+  radial-gradient(60% 40% at 90% 85%,rgba(198,164,91,.12),transparent 70%),
+  var(--bg);background-attachment:fixed}
+.v2-card,.v2-hero,.v2-company,.v2-due-company{
+  background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));
+  border:1px solid rgba(255,255,255,.10);
+  border-top-color:rgba(255,255,255,.18);
+  box-shadow:0 8px 24px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.06);
+  -webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+.v2-hero{background:linear-gradient(145deg,rgba(226,201,135,.12),rgba(255,255,255,.03))}
+.v2-bar{background:rgba(255,255,255,.10)}
+.topbar-period{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.v2-tax-row+.v2-tax-row,.v2-task+.v2-task,.v2-due+.v2-due{border-color:rgba(255,255,255,.07)}
+.v2-st{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.12)}
+.v2-search{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+/* กระจกมีความหนาและนูน: เงาด้านในขอบบน-ซ้ายสว่าง ล่าง-ขวาเข้ม + ขอบหนาด้านล่าง + เงาตกกระทบ */
+.v2-card,.v2-hero,.v2-company,.v2-due-company{
+  background:
+    radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.11),transparent 45%),
+    linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02) 55%,rgba(0,0,0,.08));
+  border:1px solid rgba(255,255,255,.09);
+  border-top-color:rgba(255,255,255,.22);
+  border-left-color:rgba(255,255,255,.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.16),
+    inset 1px 0 0 rgba(255,255,255,.06),
+    inset 0 -2px 3px rgba(0,0,0,.30),
+    inset -1px 0 2px rgba(0,0,0,.20),
+    0 3px 0 -1px rgba(10,12,14,.85),
+    0 4px 0 -1px rgba(255,255,255,.05),
+    0 10px 18px rgba(0,0,0,.35),
+    0 22px 40px rgba(0,0,0,.25)}
+.v2-hero{
+  background:
+    radial-gradient(120% 90% at 0% 0%,rgba(255,236,190,.16),transparent 45%),
+    linear-gradient(160deg,rgba(226,201,135,.14),rgba(255,255,255,.03) 55%,rgba(0,0,0,.10))}
+.v2-company:active,.v2-due-company:active{transform:translateY(2px);box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 2px rgba(0,0,0,.3),
+    0 1px 0 -1px rgba(10,12,14,.85),0 4px 10px rgba(0,0,0,.3)}
+.v2-list{gap:7px}
+/* หลอดฝังลงในกระจก */
+.v2-bar{box-shadow:inset 0 1px 2px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.06)}
+.v2-bar span{box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+/* ปุ่มสถานะนูน */
+.v2-st{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.35)}
+.v2-st.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 -2px 4px rgba(0,0,0,.25),0 2px 0 rgba(0,0,0,.4)}
+
+/* ==========================================
+   พื้นหลังอวกาศแบบ Cashfull (space.js วาดลง canvas)
+========================================== */
+html,body{background:#07080D}
+#space{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
+.app-shell{position:relative;z-index:1}
