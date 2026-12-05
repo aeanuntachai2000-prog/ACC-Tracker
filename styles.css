@@ -1614,3 +1614,72 @@ body{background:
 html,body{background:#07080D}
 #space{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none}
 .app-shell{position:relative;z-index:1}
+
+/* ==========================================
+   หน้าหลักแบบกระชับ: ให้พอดีหนึ่งหน้าจอมือถือ
+========================================== */
+.v2-home{gap:6px}
+.v2-home .v2-h{margin:4px 4px -1px;font-size:12px}
+.v2-home .v2-hero{padding:11px 14px 12px}
+.v2-home .v2-big{font-size:38px;margin-top:2px}
+.v2-home .v2-big small{font-size:16px}
+.v2-home .v2-hero-side b{font-size:16px}
+.v2-home .v2-hero .v2-bar{margin-top:8px}
+.v2-home .v2-legend{margin-top:7px;font-size:11.5px}
+.v2-home .v2-note{margin-top:7px;padding:6px 10px;font-size:12px}
+.v2-home .v2-card{padding:9px 14px 11px}
+.v2-home .v2-groups{gap:8px}
+.v2-home .v2-group strong{font-size:13px}
+.v2-home .v2-group .v2-bar{margin-top:5px;height:6px}
+.v2-home .v2-pct{font-size:13px;min-width:36px}
+/* แบบภาษี เรียงทีละแถวแบบเดิม แต่กระชับ */
+.v2-home .v2-tax-row{padding:5px 2px 6px}
+.v2-home .v2-tax-row strong{font-size:13px}
+.v2-home .v2-tax-row .v2-bar.thin{margin-top:4px}
+
+/* ==========================================
+   หน้างานของบริษัทแบบกระชับ
+========================================== */
+.v2-ctasks{gap:6px}
+.v2-ctasks .v2-back{padding:2px 0;font-size:14px}
+.v2-ctasks .v2-company-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.v2-ctasks .v2-company-head h1{font-size:20px;line-height:1.25}
+.v2-ctasks .v2-company-head .v2-muted{font-size:11px}
+.v2-ctasks > .v2-card:not(.v2-tasks){padding:9px 14px 10px}
+.v2-ctasks > .v2-card:not(.v2-tasks) .v2-bar{margin-top:6px;height:6px}
+.v2-ctasks .v2-h{margin:4px 4px -1px;font-size:12px}
+.v2-ctasks .v2-tasks{padding:0 12px}
+.v2-ctasks .v2-task{padding:8px 0 9px}
+.v2-ctasks .v2-task strong{font-size:14px}
+.v2-ctasks .v2-status-set{margin-top:6px;gap:5px}
+.v2-ctasks .v2-st{min-height:34px;padding:2px 4px;border-radius:10px;font-size:12px;line-height:1.2}
+.v2-ctasks .v2-task-note{margin-top:5px}
+.v2-ctasks{margin-top:-6px}
+
+/* ==========================================
+   แถบเมนูล่างแบบ Liquid Glass (navglass.js)
+========================================== */
+@media (max-width:700px){
+  nav.mobile-nav{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));height:62px;min-height:0;padding:0 4px;border-radius:31px;
+    background:linear-gradient(180deg,rgba(28,34,44,.62),rgba(12,15,22,.72));
+    -webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);
+    border:1px solid rgba(255,255,255,.10);border-top:1px solid rgba(255,255,255,.10);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.5);
+    touch-action:none;-webkit-user-select:none;user-select:none}
+  nav.mobile-nav .mobile-nav-item{position:relative;z-index:1;min-height:0;height:100%;background:none!important;border-radius:25px;gap:2px;
+    -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;transition:color .2s}
+  nav.mobile-nav .mobile-nav-item::before{display:none}
+  nav.mobile-nav .mobile-nav-item small{font-size:10px}
+  nav.mobile-nav .mobile-nav-item.active,nav.mobile-nav .mobile-nav-item.active .nav-icon{color:var(--gold-light)}
+  nav.mobile-nav .mobile-nav-item.active .nav-icon{transform:none}
+  nav.mobile-nav .mobile-nav-item.lit,nav.mobile-nav .mobile-nav-item.lit .nav-icon{color:#fff3d6}
+  .nav-lens{position:absolute;left:0;top:6px;bottom:6px;width:60px;border-radius:25px;pointer-events:none;transform-origin:50% 50%;will-change:transform;
+    background:linear-gradient(180deg,rgba(255,236,190,.26),rgba(198,164,91,.10) 55%,rgba(198,164,91,.18));
+    border:1px solid rgba(255,255,255,.24);
+    box-shadow:inset 0 1px 1.5px rgba(255,255,255,.45),inset 0 -5px 10px rgba(0,0,0,.18),0 0 20px rgba(226,201,135,.28),0 4px 12px rgba(0,0,0,.25);
+    -webkit-backdrop-filter:blur(3px) saturate(190%) brightness(1.18);backdrop-filter:blur(3px) saturate(190%) brightness(1.18);transition:opacity .25s}
+  .nav-lens::after{content:"";position:absolute;left:14%;right:14%;top:3px;height:38%;border-radius:20px;background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0))}
+  .nav-lens.off{opacity:0}
+}
+@media (min-width:701px){.nav-lens{display:none}}
+@media (max-width:700px){.main-area{padding-bottom:calc(84px + env(safe-area-inset-bottom))}}

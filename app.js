@@ -3735,7 +3735,7 @@ function renderOverview() {
   const taxRows = v2TaxRows(monthTasks);
 
   pageContent.innerHTML = `
-    <div class="v2">
+    <div class="v2 v2-home">
       ${v2MonthSwitcher()}
 
       <section class="v2-hero">
@@ -3929,7 +3929,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
   })).filter(x => x.items.length);
 
   pageContent.innerHTML = `
-    <div class="v2">
+    <div class="v2 v2-ctasks">
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
       <div class="v2-company-head">
         <h1>${escapeHTML(v2CompanyName(companyId))}</h1>
