@@ -1549,3 +1549,10 @@ body {
 .v2-tax-row.done .v2-pct{color:#00e5ff}
 .v2-tax-row.soon .v2-pct{color:#ffc857}
 .v2-tax-row.late .v2-pct{color:#ff9aad}
+/* แสงวิ่งผ่านหลอดที่ยังไม่ครบ */
+.v2-bar.shine span{position:relative;overflow:hidden}
+.v2-bar.shine span::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:45%;
+  background:linear-gradient(90deg,transparent,rgba(255,243,207,.75),transparent);
+  animation:v2Shine 2.6s ease-in-out infinite;animation-delay:var(--shine-delay,0s)}
+@keyframes v2Shine{0%{left:-45%}55%,100%{left:110%}}
+@media (prefers-reduced-motion:reduce){.v2-bar.shine span::after{animation:none;display:none}}

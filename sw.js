@@ -6,7 +6,7 @@
    เปลี่ยน CACHE_VERSION ทุกครั้งที่อัปเดตไฟล์ เพื่อล้าง cache เก่า
    ========================================================= */
 
-const CACHE_VERSION = "acc-tracker-v10";
+const CACHE_VERSION = "acc-tracker-v11";
 
 const APP_SHELL = [
   "./",

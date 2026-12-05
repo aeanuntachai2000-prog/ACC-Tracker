@@ -3578,8 +3578,14 @@ function v2Stats(list) {
   return s;
 }
 
-function v2Bar(pct) {
-  return `<div class="v2-bar"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`;
+let v2BarSeq = 0;
+
+/** หลอดความคืบหน้า: ยังไม่ครบ = มีแสงวิ่งผ่าน (เหลื่อมเวลากันแต่ละหลอด) · ครบแล้ว = นิ่ง */
+function v2Bar(pct, extraClass = "") {
+  const w = Math.max(0, Math.min(100, Number(pct) || 0));
+  const state = w >= 100 ? "full" : w > 0 ? "shine" : "";
+  const delay = ((v2BarSeq++ * 0.37) % 2.4).toFixed(2);
+  return `<div class="v2-bar ${extraClass} ${state}"><span style="width:${w}%;--shine-delay:${delay}s"></span></div>`;
 }
 
 /* ---------- แบบภาษีประจำปี (ภ.ง.ด.50 / 51): แสดงตั้งแต่ปิดรอบจนถึงกำหนดส่ง ---------- */
@@ -3773,7 +3779,7 @@ function renderOverview() {
                 <span class="v2-muted">${r.s.done}/${r.s.required}</span>
                 <b class="v2-pct">${r.s.pct}%</b>
               </div>
-              <div class="v2-bar thin"><span style="width:${r.s.pct}%"></span></div>
+              ${v2Bar(r.s.pct, "thin")}
             </button>
           `).join("")}
         </section>` : ""}
@@ -3865,7 +3871,7 @@ function v2CompanyCard(c) {
         ${meta}
         <b class="v2-pct">${s.pct}%</b>
       </div>
-      <div class="v2-bar thin"><span style="width:${Math.max(0, Math.min(100, s.pct))}%"></span></div>
+      ${v2Bar(s.pct, "thin")}
     </button>`;
 }
 
