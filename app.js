@@ -45,6 +45,12 @@ let toastTimer;
 let isLoading;
 let taskTypes = [];
 let taskStatuses = [];
+let companies = [];
+let tasks = [];
+let currentUser = null;
+let currentPage = "dashboard";
+let currentCompanyId = null;
+let currentTaskListFilter = null;
 
 let currentMonthIndex = new Date().getMonth();
 let currentBuddhistYear = new Date().getFullYear() + 543;
@@ -557,18 +563,30 @@ function getTaxMonth() {
   return { year: taxYear, month: taxMonthIndex + 1 };
 }
 
+/* year/month = เดือนภาษี (งวด) → แบบรายเดือนต้องยื่นภายในเดือนถัดไป */
+function getFilingMonth(year, month) {
+  const y = Number(year);
+  const m = Number(month);
+
+  return m >= 12
+    ? { year: y + 1, month: 1 }
+    : { year: y, month: m + 1 };
+}
+
 function getDueDateText(taskType, year, month) {
   const tt = String(taskType || "");
+  const due = getFilingMonth(year, month);
+  const dueMonthText = THAI_MONTHS[due.month - 1] + " " + due.year;
 
   if (tt.includes("ภ.พ.30") || tt === "VAT") {
-    return "กำหนดส่ง: 23 " + THAI_MONTHS[month - 1] + " " + year;
+    return "กำหนดส่ง: 23 " + dueMonthText;
   }
 
   if (tt.includes("ภ.ง.ด.")) {
     if (tt === "ภ.ง.ด.50" || tt === "ภ.ง.ด.51") {
       return "กำหนดส่ง: ระบุตามกฎหมาย";
     }
-    return "กำหนดส่ง: 15 " + THAI_MONTHS[month - 1] + " " + year;
+    return "กำหนดส่ง: 15 " + dueMonthText;
   }
 
   if (tt === "ภ.พ.36") {
@@ -1113,6 +1131,7 @@ function renderPendingTasks() {
 
 function renderTasksByStatus(filterType) {
   currentPage = "tasklist";
+  currentTaskListFilter = filterType;
 
   const tax = getTaxMonth();
   const taxYear = tax.year;
@@ -1207,6 +1226,7 @@ function renderTasksByStatus(filterType) {
 
 function renderCompanyDashboard(companyId) {
   currentPage = "company";
+  currentCompanyId = companyId;
 
   const tax = getTaxMonth();
   const taxYear = tax.year;
@@ -1342,7 +1362,8 @@ function renderCompanyDashboard(companyId) {
 }
 
 function filterPendingByCompany(companyId) {
-  currentPage = "pending";
+  currentPage = "pendingCompany";
+  currentCompanyId = companyId;
 
   const tax = getTaxMonth();
   const taxYear = tax.year;
@@ -1710,6 +1731,109 @@ function renderExcelImportPage() {
   fileInput.addEventListener("change", accHandleExcelPreview);
 }
 
+/* แยกแถว Excel เป็น invalid / new / unchanged / changed เทียบกับ tasks ในแอป */
+function accBuildImportGroups(normalizedRows) {
+  const companyIds = new Set((companies || []).map(
+    company => accImportValue(company.company_id)
+  ));
+  const validTaskTypes = accImportOptionNames(taskTypes);
+  const validStatuses = accImportOptionNames(taskStatuses);
+
+  const keyCounts = new Map();
+  normalizedRows.forEach(row => {
+    const key = accImportKey(row);
+    keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
+  });
+
+  const dbByKey = new Map(
+    (tasks || []).map(task => [accImportKey(task), task])
+  );
+
+  const groups = {
+    invalid: [],
+    new: [],
+    unchanged: [],
+    changed: []
+  };
+
+  normalizedRows.forEach(row => {
+    const reasons = [];
+    const key = accImportKey(row);
+
+    if (!Number.isInteger(row.buddhist_year) ||
+        row.buddhist_year < 2400 || row.buddhist_year > 2700) {
+      reasons.push("ปี พ.ศ. ไม่ถูกต้อง");
+    }
+
+    if (!Number.isInteger(row.month) ||
+        row.month < 1 || row.month > 12) {
+      reasons.push("เดือนไม่ถูกต้อง");
+    }
+
+    if (!row.company_id || !companyIds.has(row.company_id)) {
+      reasons.push("ไม่พบ CompanyID ในระบบ");
+    }
+
+    if (!row.task_type || !validTaskTypes.has(row.task_type)) {
+      reasons.push("ไม่พบประเภทงานหรือประเภทงานไม่ได้เปิดใช้งาน");
+    }
+
+    if (!row.status || !validStatuses.has(row.status)) {
+      reasons.push("ไม่พบสถานะหรือสถานะไม่ได้เปิดใช้งาน");
+    }
+
+    if ((keyCounts.get(key) || 0) > 1) {
+      reasons.push("พบ Composite Key ซ้ำในไฟล์ Excel");
+    }
+
+    if (reasons.length) {
+      groups.invalid.push({ ...row, reasons });
+      return;
+    }
+
+    const existing = dbByKey.get(key);
+
+    if (!existing) {
+      groups.new.push(row);
+      return;
+    }
+
+    const differences = accImportCompare(row, existing);
+
+    if (differences.length) {
+      groups.changed.push({
+        ...row,
+
+        // รหัสรายการเดิมใน Supabase
+        task_id: existing.task_id,
+
+        // ค่าเดิมจาก Supabase เฉพาะฟิลด์ที่เปลี่ยน
+        old_values: Object.fromEntries(
+          differences.map(diff => [
+            diff.field,
+            diff.oldValue
+          ])
+        ),
+
+        // ค่าใหม่จาก Excel เฉพาะฟิลด์ที่เปลี่ยน
+        new_values: Object.fromEntries(
+          differences.map(diff => [
+            diff.field,
+            diff.newValue
+          ])
+        ),
+
+        differences
+      });
+    } else {
+      groups.unchanged.push(row);
+    }
+  });
+
+  return groups;
+}
+
+
 async function accHandleExcelPreview(event) {
   const file = event.target.files?.[0];
   // ล้างรายการอนุมัติจากไฟล์ก่อนหน้า
@@ -1782,112 +1906,18 @@ accImportNewApprovedRows.clear();
       note: cells[column["หมายเหตุ"]]
     })).filter(row => Object.values(row).some(value => accImportValue(value)));
 
-    const companyIds = new Set((companies || []).map(
-      company => accImportValue(company.company_id)
-    ));
-    const validTaskTypes = accImportOptionNames(taskTypes);
-    const validStatuses = accImportOptionNames(taskStatuses);
-
     const normalizedRows = excelRows.map(row => ({
       ...row,
       ...accImportNormalize(row)
     }));
 
-    const keyCounts = new Map();
-    normalizedRows.forEach(row => {
-      const key = accImportKey(row);
-      keyCounts.set(key, (keyCounts.get(key) || 0) + 1);
-    });
-
-    const dbByKey = new Map(
-      (tasks || []).map(task => [accImportKey(task), task])
-    );
-
-    const groups = {
-      invalid: [],
-      new: [],
-      unchanged: [],
-      changed: []
-    };
-
-    normalizedRows.forEach(row => {
-      const reasons = [];
-      const key = accImportKey(row);
-
-      if (!Number.isInteger(row.buddhist_year) ||
-          row.buddhist_year < 2400 || row.buddhist_year > 2700) {
-        reasons.push("ปี พ.ศ. ไม่ถูกต้อง");
-      }
-
-      if (!Number.isInteger(row.month) ||
-          row.month < 1 || row.month > 12) {
-        reasons.push("เดือนไม่ถูกต้อง");
-      }
-
-      if (!row.company_id || !companyIds.has(row.company_id)) {
-        reasons.push("ไม่พบ CompanyID ในระบบ");
-      }
-
-      if (!row.task_type || !validTaskTypes.has(row.task_type)) {
-        reasons.push("ไม่พบประเภทงานหรือประเภทงานไม่ได้เปิดใช้งาน");
-      }
-
-      if (!row.status || !validStatuses.has(row.status)) {
-        reasons.push("ไม่พบสถานะหรือสถานะไม่ได้เปิดใช้งาน");
-      }
-
-      if ((keyCounts.get(key) || 0) > 1) {
-        reasons.push("พบ Composite Key ซ้ำในไฟล์ Excel");
-      }
-
-      if (reasons.length) {
-        groups.invalid.push({ ...row, reasons });
-        return;
-      }
-
-      const existing = dbByKey.get(key);
-
-      if (!existing) {
-        groups.new.push(row);
-        return;
-      }
-
-      const differences = accImportCompare(row, existing);
-
-      if (differences.length) {
-        groups.changed.push({
-          ...row,
-
-          // รหัสรายการเดิมใน Supabase
-          task_id: existing.task_id,
-
-          // ค่าเดิมจาก Supabase เฉพาะฟิลด์ที่เปลี่ยน
-          old_values: Object.fromEntries(
-            differences.map(diff => [
-              diff.field,
-              diff.oldValue
-            ])
-          ),
-
-          // ค่าใหม่จาก Excel เฉพาะฟิลด์ที่เปลี่ยน
-          new_values: Object.fromEntries(
-            differences.map(diff => [
-              diff.field,
-              diff.newValue
-            ])
-          ),
-
-          differences
-        });
-      } else {
-        groups.unchanged.push(row);
-      }
-    });
+    const groups = accBuildImportGroups(normalizedRows);
 
     accImportApprovedRows.clear();
     accImportPreviewResult = {
       fileName: file.name,
       total: normalizedRows.length,
+      normalizedRows,
       groups
     };
 
@@ -2921,16 +2951,32 @@ async function updateTaskStatus(taskId, newStatus, selectElement) {
   selectElement.disabled = false;
 
   // Step 3: Re-render หน้าที่เกี่ยวข้อง
-  if (currentPage === "tasks") {
-    renderTaskTable();
-  }
+  rerenderCurrentView();
+}
 
-  if (currentPage === "dashboard") {
-    renderDashboardData();
-  }
+/* วาดหน้าปัจจุบันใหม่หลังข้อมูลเปลี่ยน (เปลี่ยนสถานะ / import) */
+function rerenderCurrentView() {
+  updateNavigationCounts();
 
-  if (currentPage === "pending") {
-    renderPendingTasks();
+  switch (currentPage) {
+    case "tasks":
+      renderTaskTable();
+      break;
+    case "dashboard":
+      renderDashboardData();
+      break;
+    case "pending":
+      renderPendingTasks();
+      break;
+    case "pendingCompany":
+      if (currentCompanyId != null) filterPendingByCompany(currentCompanyId);
+      break;
+    case "company":
+      if (currentCompanyId != null) renderCompanyDashboard(currentCompanyId);
+      break;
+    case "tasklist":
+      if (currentTaskListFilter != null) renderTasksByStatus(currentTaskListFilter);
+      break;
   }
 }
 
@@ -3207,10 +3253,19 @@ async function accApplyApprovedExcelChanges() {
       accImportApprovedRows.delete(Number(row.excel_row));
     });
 
-    statusBox.textContent =
+    let successMessage =
       `บันทึกสำเร็จ ${formatNumber(data.updated_count)} รายการ` +
-      ` | เพิ่มประวัติสถานะ ${formatNumber(data.history_count)} รายการ` +
-      " | กรุณาเลือกไฟล์ Excel ใหม่เพื่อตรวจสอบข้อมูลล่าสุด";
+      ` | เพิ่มประวัติสถานะ ${formatNumber(data.history_count)} รายการ`;
+
+    statusBox.textContent = successMessage + " | กำลังโหลดข้อมูลล่าสุด...";
+
+    try {
+      await accRefreshAfterImport();
+      successMessage += " | ตรวจสอบกับข้อมูลล่าสุดแล้ว";
+    } catch (refreshError) {
+      console.error("ACC reload after import error:", refreshError);
+      successMessage += " | โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณารีเฟรชหน้า";
+    }
 
     accRenderExcelPreviewResult();
 
@@ -3218,10 +3273,7 @@ async function accApplyApprovedExcelChanges() {
       document.getElementById("accImportSaveStatus");
 
     if (updatedStatusBox) {
-      updatedStatusBox.textContent =
-        `บันทึกสำเร็จ ${formatNumber(data.updated_count)} รายการ` +
-        ` | เพิ่มประวัติสถานะ ${formatNumber(data.history_count)} รายการ` +
-        " | กรุณาเลือกไฟล์ Excel ใหม่เพื่อตรวจสอบข้อมูลล่าสุด";
+      updatedStatusBox.textContent = successMessage;
     }
 
   } catch (error) {
@@ -3301,9 +3353,18 @@ async function accApplyApprovedNewExcelRows() {
       accImportNewApprovedRows.delete(Number(row.excel_row));
     });
 
-    const successMessage =
-      `เพิ่มข้อมูลสำเร็จ ${formatNumber(data.inserted_count)} รายการ` +
-      " | กรุณาเลือกไฟล์ Excel ใหม่เพื่อตรวจสอบข้อมูลล่าสุด";
+    let successMessage =
+      `เพิ่มข้อมูลสำเร็จ ${formatNumber(data.inserted_count)} รายการ`;
+
+    statusBox.textContent = successMessage + " | กำลังโหลดข้อมูลล่าสุด...";
+
+    try {
+      await accRefreshAfterImport();
+      successMessage += " | ตรวจสอบกับข้อมูลล่าสุดแล้ว";
+    } catch (refreshError) {
+      console.error("ACC reload after import error:", refreshError);
+      successMessage += " | โหลดข้อมูลล่าสุดไม่สำเร็จ กรุณารีเฟรชหน้า";
+    }
 
     accRenderExcelPreviewResult();
 
@@ -3325,5 +3386,17 @@ async function accApplyApprovedNewExcelRows() {
       document.getElementById("accImportNewApplyButton");
 
     if (currentButton) currentButton.disabled = false;
+  }
+}
+
+
+/* หลังบันทึกลง Supabase: โหลด tasks ใหม่ แล้วเทียบไฟล์เดิมกับข้อมูลล่าสุด */
+async function accRefreshAfterImport() {
+  await loadTasks();
+  updateNavigationCounts();
+
+  if (accImportPreviewResult?.normalizedRows) {
+    accImportPreviewResult.groups =
+      accBuildImportGroups(accImportPreviewResult.normalizedRows);
   }
 }
