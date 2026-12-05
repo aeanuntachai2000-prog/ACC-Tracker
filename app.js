@@ -3735,7 +3735,7 @@ function renderOverview() {
   const taxRows = v2TaxRows(monthTasks);
 
   pageContent.innerHTML = `
-    <div class="v2">
+    <div class="v2 v2-home">
       ${v2MonthSwitcher()}
 
       <section class="v2-hero">
