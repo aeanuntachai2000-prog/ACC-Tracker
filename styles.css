@@ -1688,3 +1688,11 @@ html,body{background:#07080D}
   nav.mobile-nav{bottom:max(calc(env(safe-area-inset-bottom) - 14px),10px)}
   .main-area{padding-bottom:calc(72px + max(calc(env(safe-area-inset-bottom) - 14px),10px))}
 }
+
+/* ไอคอนแอปบนแถบบน: วงนอกหมุนทีละ 90° แบบเดียวกับหน้าเปิดแอป แต่ช้ากว่า + จุดกลางเต้นเบา ๆ */
+.topbar-logo{overflow:visible}
+.topbar-logo .tl-outer{transform-origin:32px 32px;animation:tlTurn 4s cubic-bezier(.6,0,.4,1) infinite}
+.topbar-logo .tl-core{transform-origin:32px 32px;animation:tlPulse 2s ease-in-out infinite}
+@keyframes tlTurn{0%{transform:rotate(0)}30%,100%{transform:rotate(90deg)}}
+@keyframes tlPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){.topbar-logo .tl-outer,.topbar-logo .tl-core{animation:none}}
