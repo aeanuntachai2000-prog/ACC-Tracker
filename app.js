@@ -595,7 +595,7 @@ function updateNavigationCounts() {
   }
 
   if (taskCount) {
-    taskCount.textContent = formatNumber(v2Stats(v2MonthTasks()).left);
+    taskCount.textContent = formatNumber(v2Stats(v2PeriodTasks()).left);
   }
 }
 
@@ -3555,18 +3555,69 @@ function v2Bar(pct) {
   return `<div class="v2-bar"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`;
 }
 
+/* ---------- แบบภาษีประจำปี (ภ.ง.ด.50 / 51): แสดงตั้งแต่ปิดรอบจนถึงกำหนดส่ง ---------- */
+
+function v2FiscalYearEnd(companyId) {
+  const c = companies.find(x => String(x.company_id) === String(companyId));
+  const m = c ? Number(c.fiscal_year_end_month) : 12;
+  return m >= 1 && m <= 12 ? m : 12;
+}
+
+/** ช่วงเวลาของแบบประจำปี: start = วันถัดจากปิดรอบ (ครึ่งปี/ทั้งปี), due = กำหนดส่ง (Date ค.ศ.) */
+function v2FilingWindow(task) {
+  if (taskGroupOf(task.task_type) !== "ยื่นแบบประจำปี") return null;
+  const y = Number(task.buddhist_year) - 543;          // ปี ค.ศ. ของแถว
+  const m = Number(task.month);                         // เดือนที่ต้องยื่น (ตามแถว)
+  const fye = v2FiscalYearEnd(task.company_id);
+  const type = String(task.task_type);
+
+  if (type.includes("50")) {
+    // ภายใน 150 วันนับจากวันสุดท้ายของรอบบัญชี
+    const endYear = m > fye ? y : y - 1;
+    const end = new Date(endYear, fye, 0);               // วันสุดท้ายของเดือนปิดรอบ
+    const due = new Date(end); due.setDate(due.getDate() + 150);
+    const start = new Date(end); start.setDate(start.getDate() + 1);
+    return { start, due };
+  }
+
+  // ภ.ง.ด.51: ภายใน 2 เดือนนับจากวันสุดท้ายของครึ่งปีแรก
+  const half = ((fye - 7 + 12) % 12) + 1;               // เดือนสิ้นครึ่งปี (ปิด 12 → 6, ปิด 6 → 12)
+  const halfYear = m > half ? y : y - 1;
+  const halfEnd = new Date(halfYear, half, 0);
+  const start = new Date(halfEnd); start.setDate(start.getDate() + 1);
+  const due = new Date(y, m, 0);                         // สิ้นเดือนที่ต้องยื่น
+  return { start, due };
+}
+
+/**
+ * งานของงวดที่เลือก:
+ *  - งานรายเดือนของเดือนภาษีนั้น
+ *  - แบบประจำปี เมื่อเดือนทำงานอยู่ในช่วง ปิดรอบ → กำหนดส่ง (หรือเลยกำหนดแล้วแต่ยังไม่เสร็จ)
+ */
+function v2PeriodTasks() {
+  const workStart = new Date(currentBuddhistYear - 543, currentMonthIndex, 1);
+  const workEnd = new Date(currentBuddhistYear - 543, currentMonthIndex + 1, 0);
+  const monthly = v2MonthTasks().filter(t => taskGroupOf(t.task_type) !== "ยื่นแบบประจำปี");
+  const annual = tasks.filter(t => {
+    const w = v2FilingWindow(t);
+    if (!w) return false;
+    if (w.start <= workEnd && w.due >= workStart) return true;
+    const open = !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status));
+    return open && w.due < workStart && w.due >= new Date(workStart.getFullYear() - 1, workStart.getMonth(), 1);
+  });
+  return monthly.concat(annual);
+}
+
 /** "ส่ง 15 ธ.ค." สำหรับงานยื่นแบบรายเดือน */
 function v2DueDay(taskType) {
   if (taskGroupOf(taskType) !== "ยื่นแบบรายเดือน") return null;
   return String(taskType).includes("ภ.พ.30") ? 23 : 15;
 }
 
-function v2DueLabel(taskType) {
-  const day = v2DueDay(taskType);
-  if (!day) return "";
-  const tax = getTaxMonth();
-  const due = getFilingMonth(tax.year, tax.month);
-  return `ส่ง ${day} ${THAI_MONTHS_SHORT[due.month - 1]}`;
+function v2DueLabel(task) {
+  const d = v2DueDate(task);
+  if (!d) return "";
+  return `ส่ง ${d.getDate()} ${THAI_MONTHS_SHORT[d.getMonth()]}${d.getFullYear() + 543 !== currentBuddhistYear ? " " + String(d.getFullYear() + 543).slice(2) : ""}`;
 }
 
 function v2MonthSwitcher() {
@@ -3610,7 +3661,7 @@ function v2CompaniesInMonth(monthTasks) {
 
 function renderOverview() {
   currentPage = "overview";
-  const monthTasks = v2MonthTasks();
+  const monthTasks = v2PeriodTasks();
   const all = v2Stats(monthTasks);
   const comps = v2CompaniesInMonth(monthTasks);
   const finished = comps.filter(c => c.stats.left === 0 && c.stats.required > 0).length;
@@ -3619,16 +3670,18 @@ function renderOverview() {
     .map(g => ({ g, stats: v2Stats(monthTasks.filter(t => taskGroupOf(t.task_type) === g)) }))
     .filter(x => x.stats.total > 0);
 
-  const dueRows = [15, 23].map(day => {
-    const list = monthTasks.filter(t => v2DueDay(t.task_type) === day);
-    const s = v2Stats(list);
-    const types = [...new Set(list.map(t => t.task_type))]
-      .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
-    return { day, s, types };
-  }).filter(r => r.s.total > 0);
-
-  const tax = getTaxMonth();
-  const due = getFilingMonth(tax.year, tax.month);
+  const byDue = new Map();
+  monthTasks.forEach(t => {
+    const d = v2DueDate(t);
+    if (!d) return;
+    if (!byDue.has(d.getTime())) byDue.set(d.getTime(), []);
+    byDue.get(d.getTime()).push(t);
+  });
+  const dueRows = [...byDue.entries()].sort((a, b) => a[0] - b[0]).map(([time, list]) => ({
+    date: new Date(time),
+    s: v2Stats(list),
+    types: [...new Set(list.map(t => t.task_type))].sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b))
+  }));
   const behind = comps.filter(c => c.stats.left > 0)
     .sort((a, b) => a.stats.pct - b.stats.pct || b.stats.left - a.stats.left)
     .slice(0, 5);
@@ -3677,7 +3730,7 @@ function renderOverview() {
         <section class="v2-card">
           ${dueRows.map(r => `
             <div class="v2-due">
-              <div class="v2-due-date"><b>${r.day}</b><span>${THAI_MONTHS_SHORT[due.month - 1]}</span></div>
+              <div class="v2-due-date"><b>${r.date.getDate()}</b><span>${THAI_MONTHS_SHORT[r.date.getMonth()]}</span></div>
               <div class="v2-due-body">
                 <strong>${r.s.left ? `ค้าง ${r.s.left} รายการ` : "ครบแล้ว ✓"}</strong>
                 <span>${r.types.map(escapeHTML).join(" · ")}</span>
@@ -3702,26 +3755,24 @@ let v2CompanySearch = "";
 
 function v2CompanyCard(c) {
   const s = c.stats;
-  const tag = s.left === 0 && s.required > 0
-    ? `<span class="v2-tag done">ครบ</span>`
-    : `<span class="v2-tag">เหลือ ${s.left}</span>`;
+  const done = s.left === 0 && s.required > 0;
+  const meta = done
+    ? `<span class="v2-c-meta done">ครบ</span>`
+    : `<span class="v2-c-meta">เหลือ ${s.left}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>`;
   return `
     <button class="v2-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
       <div class="v2-row">
         <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
-        ${tag}
-      </div>
-      <div class="v2-row v2-muted">
-        <span>${escapeHTML(c.cid)}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>
+        ${meta}
         <b class="v2-pct">${s.pct}%</b>
       </div>
-      ${v2Bar(s.pct)}
+      <div class="v2-bar thin"><span style="width:${Math.max(0, Math.min(100, s.pct))}%"></span></div>
     </button>`;
 }
 
 function renderCompanyList() {
   currentPage = "companyList";
-  const comps = v2CompaniesInMonth(v2MonthTasks());
+  const comps = v2CompaniesInMonth(v2PeriodTasks());
   const q = v2CompanySearch.trim().toLowerCase();
   const shown = q
     ? comps.filter(c => (c.name + " " + c.cid).toLowerCase().includes(q))
@@ -3746,7 +3797,7 @@ function v2FilterCompanies() {
   const box = document.getElementById("v2CompanyList");
   if (!box) return;
   const q = v2CompanySearch.trim().toLowerCase();
-  const comps = v2CompaniesInMonth(v2MonthTasks())
+  const comps = v2CompaniesInMonth(v2PeriodTasks())
     .filter(c => !q || (c.name + " " + c.cid).toLowerCase().includes(q));
   box.innerHTML = comps.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่พบบริษัท</p>`;
 }
@@ -3756,7 +3807,7 @@ function v2FilterCompanies() {
 function renderCompanyTasks(companyId, keepScroll = false) {
   currentPage = "companyTasks";
   currentCompanyId = companyId;
-  const list = v2MonthTasks().filter(t => String(t.company_id) === String(companyId));
+  const list = v2PeriodTasks().filter(t => String(t.company_id) === String(companyId));
   const s = v2Stats(list);
 
   const groups = TASK_GROUP_ORDER.map(g => ({
@@ -3788,7 +3839,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
             <div class="v2-task">
               <div class="v2-row">
                 <strong>${escapeHTML(t.task_type)}</strong>
-                ${v2DueLabel(t.task_type) ? `<span class="v2-due-chip">${v2DueLabel(t.task_type)}</span>` : ""}
+                ${v2DueLabel(t) ? `<span class="v2-due-chip">${v2DueLabel(t)}</span>` : ""}
               </div>
               <div class="v2-status-set">
                 ${statusOptionsFor(t.task_type).map(st => `
@@ -3828,7 +3879,7 @@ function v2DueDate(task) {
     return new Date(due.year - 543, due.month - 1, v2DueDay(task.task_type));
   }
   if (group === "ยื่นแบบประจำปี") {
-    return new Date(y - 543, m, 0);               // สิ้นเดือนของแถวนั้น
+    return v2FilingWindow(task).due;
   }
   return null;
 }
@@ -3844,7 +3895,7 @@ function v2DaysLeftText(date) {
 
 function renderDueCalendar() {
   currentPage = "calendar";
-  const monthTasks = v2MonthTasks();
+  const monthTasks = v2PeriodTasks();
   const byDate = new Map();
   monthTasks.forEach(t => {
     const d = v2DueDate(t);
@@ -3891,7 +3942,7 @@ function renderDueCalendar() {
     <div class="v2">
       ${v2MonthSwitcher()}
       ${days.length ? days.map(dayCard).join("") : `<p class="v2-empty">งวดนี้ไม่มีแบบภาษีที่ต้องยื่น</p>`}
-      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30</p>
+      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30 · ภ.ง.ด.50 = 150 วันหลังปิดรอบ · ภ.ง.ด.51 = 2 เดือนหลังครึ่งปี (แสดงตั้งแต่ปิดรอบ)</p>
     </div>
   `;
 }
