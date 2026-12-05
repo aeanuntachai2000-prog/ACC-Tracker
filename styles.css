@@ -1527,3 +1527,6 @@ body {
   .breadcrumb>span,.breadcrumb>b{display:none}   /* ซ่อน "Workspace /" ให้มีที่ */
   .topbar-actions{gap:10px}
 }
+/* ปุ่มเมนูมุมซ้ายบนใช้ไอคอนแอป */
+.app-icon-btn{width:40px;height:40px;padding:0;border-radius:10px;background:#15181b;border:1px solid #4a4130}
+.app-icon-btn svg{display:block;margin:auto}
