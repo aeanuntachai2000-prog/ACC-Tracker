@@ -206,11 +206,13 @@
 
         <div class="topbar-left">
           <button class="icon-btn menu-toggle app-icon-btn" id="menuToggle" aria-label="เปิดเมนู">
-            <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
-              <circle cx="32" cy="32" r="21" fill="none" stroke="#e2c987" stroke-width="4"/>
+            <svg class="topbar-logo" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+              <g class="tl-outer">
+                <circle cx="32" cy="32" r="21" fill="none" stroke="#e2c987" stroke-width="4"/>
+                <path d="M32 7v5M32 52v5M7 32h5M52 32h5" stroke="#c6a45b" stroke-width="3" stroke-linecap="round"/>
+              </g>
               <circle cx="32" cy="32" r="13" fill="none" stroke="#7d6a43" stroke-width="4"/>
-              <circle cx="32" cy="32" r="6" fill="#e2c987"/>
-              <path d="M32 7v5M32 52v5M7 32h5M52 32h5" stroke="#c6a45b" stroke-width="3" stroke-linecap="round"/>
+              <circle class="tl-core" cx="32" cy="32" r="6" fill="#e2c987"/>
             </svg>
           </button>
 
