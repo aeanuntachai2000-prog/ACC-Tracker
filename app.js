@@ -3755,20 +3755,18 @@ let v2CompanySearch = "";
 
 function v2CompanyCard(c) {
   const s = c.stats;
-  const tag = s.left === 0 && s.required > 0
-    ? `<span class="v2-tag done">ครบ</span>`
-    : `<span class="v2-tag">เหลือ ${s.left}</span>`;
+  const done = s.left === 0 && s.required > 0;
+  const meta = done
+    ? `<span class="v2-c-meta done">ครบ</span>`
+    : `<span class="v2-c-meta">เหลือ ${s.left}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>`;
   return `
     <button class="v2-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
       <div class="v2-row">
         <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
-        ${tag}
-      </div>
-      <div class="v2-row v2-muted">
-        <span>${escapeHTML(c.cid)}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>
+        ${meta}
         <b class="v2-pct">${s.pct}%</b>
       </div>
-      ${v2Bar(s.pct)}
+      <div class="v2-bar thin"><span style="width:${Math.max(0, Math.min(100, s.pct))}%"></span></div>
     </button>`;
 }
 

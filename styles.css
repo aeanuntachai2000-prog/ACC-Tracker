@@ -1483,3 +1483,12 @@ body {
 .nav-svg svg{width:19px;height:19px;display:block}
 .sidebar .workspace-label+.nav-item{margin-top:2px}
 .nav-list>.workspace-label{margin-top:14px;padding-top:6px}
+/* การ์ดบริษัทแบบกระชับ */
+.v2-list{gap:4px}
+.v2-company{padding:10px 12px;border-radius:10px;gap:0;font-size:14px}
+.v2-company .v2-row{gap:8px}
+.v2-company strong{flex:1;font-size:14px;font-weight:600}
+.v2-c-meta{font-size:12px;color:#ff9aad;white-space:nowrap}
+.v2-c-meta.done{color:#00e5ff}
+.v2-company .v2-pct{min-width:38px;font-size:13px}
+.v2-bar.thin{height:4px;margin-top:7px}
