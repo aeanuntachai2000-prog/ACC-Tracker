@@ -3684,6 +3684,7 @@ function v2CompaniesInMonth(monthTasks) {
   });
   return [...map.entries()]
     .map(([cid, list]) => ({ cid, name: v2CompanyName(cid), list, stats: v2Stats(list) }))
+    .filter(c => c.stats.required > 0)            // บริษัทที่งวดนี้ไม่มีงานต้องทำ (เช่น ปิดงบอย่างเดียว) ไม่ต้องแสดง
     .sort((a, b) => a.cid.localeCompare(b.cid));
 }
 
@@ -3790,7 +3791,7 @@ function v2CompanyCard(c) {
     ? `<span class="v2-c-meta done">ครบ</span>`
     : `<span class="v2-c-meta">เหลือ ${s.left}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>`;
   return `
-    <button class="v2-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
+    <button class="v2-company" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
       <div class="v2-row">
         <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
         ${meta}
@@ -3848,7 +3849,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
 
   pageContent.innerHTML = `
     <div class="v2">
-      <button class="v2-back" onclick="setActive('tasks');renderModule('tasks')">‹ บริษัททั้งหมด</button>
+      <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
       <div class="v2-company-head">
         <h1>${escapeHTML(v2CompanyName(companyId))}</h1>
         <span class="v2-muted">${escapeHTML(companyId)}</span>
@@ -3959,7 +3960,7 @@ function renderDueCalendar() {
         ${pendingByCompany.length ? `
           <div class="v2-due-companies">
             ${pendingByCompany.map(c => `
-              <button class="v2-due-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
+              <button class="v2-due-company" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
                 <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
                 <span>${c.list.map(t => escapeHTML(t.task_type)).join(" · ")}</span>
               </button>
@@ -3975,4 +3976,36 @@ function renderDueCalendar() {
       <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30 · ภ.ง.ด.50 = 150 วันหลังปิดรอบ · ภ.ง.ด.51 = 2 เดือนหลังครึ่งปี (แสดงเฉพาะรอบบัญชีปัจจุบัน)</p>
     </div>
   `;
+}
+
+
+/* ---------- เปิดบริษัท / ย้อนกลับไปตำแหน่งเดิม ---------- */
+
+let v2Return = null;
+
+const V2_RETURN_PAGES = {
+  overview: { module: "dashboard", label: "หน้าหลัก" },
+  companyList: { module: "tasks", label: "บริษัททั้งหมด" },
+  calendar: { module: "calendar", label: "กำหนดส่ง" }
+};
+
+function v2OpenCompany(companyId) {
+  if (V2_RETURN_PAGES[currentPage]) {
+    v2Return = { page: currentPage, scroll: window.scrollY };
+  }
+  renderCompanyTasks(companyId);
+}
+
+function v2BackLabel() {
+  return (v2Return && V2_RETURN_PAGES[v2Return.page] || V2_RETURN_PAGES.companyList).label;
+}
+
+function v2Back() {
+  const target = v2Return || { page: "companyList", scroll: 0 };
+  const { module } = V2_RETURN_PAGES[target.page] || V2_RETURN_PAGES.companyList;
+  setActive(module);
+  renderModule(module);
+  // กลับไปตำแหน่งเดิมหลังวาดหน้าเสร็จ
+  requestAnimationFrame(() => window.scrollTo(0, target.scroll || 0));
+  v2Return = null;
 }
