@@ -25,16 +25,12 @@ window.accSupabaseClient = sbClient;
 /* 2. GLOBAL STATE */
 
 const pageMeta = {
-  dashboard: ["Dashboard", "ภาพรวมการจัดการงานบัญชีของทุกบริษัท", "▦"],
-  companies: ["Companies", "จัดการข้อมูลและภาพรวมของบริษัททั้งหมด", "▤"],
-  tasks: ["Tasks", "ติดตามและจัดการงานบัญชีทุกบริษัท", "☷"],
-  search: ["Search", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
-  import: ["Google Sheet Sync", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
-  calendar: ["Calendar", "ปฏิทินกำหนดส่งและตารางงาน", "▦"],
-  reports: ["Reports", "รายงานและวิเคราะห์ผลการดำเนินงาน", "▥"],
-  documents: ["Documents", "จัดเก็บและค้นหาเอกสารประกอบงาน", "▧"],
-  notifications: ["Notifications", "การแจ้งเตือนและกิจกรรมล่าสุด", "♧"],
-  settings: ["Settings", "ตั้งค่าแอปและการเชื่อมต่อระบบ", "⚙"]
+  dashboard: ["หน้าหลัก", "ความคืบหน้างานของงวดนี้", "▦"],
+  companies: ["บริษัท", "ข้อมูลบริษัททั้งหมด", "▤"],
+  tasks: ["งาน", "งานแยกตามบริษัท", "☷"],
+  search: ["ค้นหา", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
+  import: ["Sync", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
+  calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"]
 };
 
 const pageContent = document.getElementById("pageContent");
@@ -599,7 +595,7 @@ function updateNavigationCounts() {
   }
 
   if (taskCount) {
-    taskCount.textContent = formatNumber(tasks.length);
+    taskCount.textContent = formatNumber(v2Stats(v2MonthTasks()).left);
   }
 }
 
@@ -2529,6 +2525,11 @@ function renderModule(page) {
     return;
   }
 
+  if (page === "calendar") {
+    renderDueCalendar();
+    return;
+  }
+
   if (page === "companies") {
     renderCompaniesPage();
     return;
@@ -3052,6 +3053,9 @@ function rerenderCurrentView() {
       break;
     case "companyList":
       renderCompanyList();
+      break;
+    case "calendar":
+      renderDueCalendar();
       break;
     case "companyTasks":
       if (currentCompanyId != null) renderCompanyTasks(currentCompanyId, true);
@@ -3810,4 +3814,84 @@ async function v2SetStatus(taskId, status, button) {
   set?.classList.add("busy");
   await updateTaskStatus(taskId, status, holder);
   set?.classList.remove("busy");
+}
+
+
+/* ---------- กำหนดส่ง (ปฏิทินแบบรายการ) ---------- */
+
+/** วันกำหนดส่งของงาน (Date แบบ ค.ศ.) — null ถ้าไม่ใช่แบบภาษี */
+function v2DueDate(task) {
+  const group = taskGroupOf(task.task_type);
+  const y = Number(task.buddhist_year), m = Number(task.month);
+  if (group === "ยื่นแบบรายเดือน") {
+    const due = getFilingMonth(y, m);
+    return new Date(due.year - 543, due.month - 1, v2DueDay(task.task_type));
+  }
+  if (group === "ยื่นแบบประจำปี") {
+    return new Date(y - 543, m, 0);               // สิ้นเดือนของแถวนั้น
+  }
+  return null;
+}
+
+function v2DaysLeftText(date) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((date - today) / 86400000);
+  if (days > 1) return { text: `อีก ${days} วัน`, cls: days <= 5 ? "soon" : "" };
+  if (days === 1) return { text: "พรุ่งนี้", cls: "soon" };
+  if (days === 0) return { text: "วันนี้", cls: "soon" };
+  return { text: `เลยมา ${-days} วัน`, cls: "late" };
+}
+
+function renderDueCalendar() {
+  currentPage = "calendar";
+  const monthTasks = v2MonthTasks();
+  const byDate = new Map();
+  monthTasks.forEach(t => {
+    const d = v2DueDate(t);
+    if (!d) return;
+    const key = d.getTime();
+    if (!byDate.has(key)) byDate.set(key, []);
+    byDate.get(key).push(t);
+  });
+  const days = [...byDate.entries()].sort((a, b) => a[0] - b[0]);
+
+  const dayCard = ([time, list]) => {
+    const date = new Date(time);
+    const s = v2Stats(list);
+    const left = v2DaysLeftText(date);
+    const pendingByCompany = v2CompaniesInMonth(
+      list.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
+    );
+    const types = [...new Set(list.map(t => t.task_type))]
+      .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
+    return `
+      <section class="v2-card">
+        <div class="v2-due">
+          <div class="v2-due-date"><b>${date.getDate()}</b><span>${THAI_MONTHS_SHORT[date.getMonth()]}</span></div>
+          <div class="v2-due-body">
+            <strong>${s.left ? `ค้าง ${s.left} รายการ` : "ครบแล้ว ✓"}</strong>
+            <span>${types.map(escapeHTML).join(" · ")}</span>
+          </div>
+          ${s.left ? `<span class="v2-days ${left.cls}">${left.text}</span>` : ""}
+        </div>
+        ${v2Bar(s.pct)}
+        ${pendingByCompany.length ? `
+          <div class="v2-due-companies">
+            ${pendingByCompany.map(c => `
+              <button class="v2-due-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
+                <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
+                <span>${c.list.map(t => escapeHTML(t.task_type)).join(" · ")}</span>
+              </button>
+            `).join("")}
+          </div>` : ""}
+      </section>`;
+  };
+
+  pageContent.innerHTML = `
+    <div class="v2">
+      ${v2MonthSwitcher()}
+      ${days.length ? days.map(dayCard).join("") : `<p class="v2-empty">งวดนี้ไม่มีแบบภาษีที่ต้องยื่น</p>`}
+      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30</p>
+    </div>
+  `;
 }

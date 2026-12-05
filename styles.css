@@ -1470,3 +1470,16 @@ body {
 .v2-status-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px}
 .v2-st{min-height:44px;padding:4px 6px;border-radius:12px;font-size:12.5px;line-height:1.25;white-space:normal;word-break:keep-all}
 .v2-due-body span{white-space:normal}
+/* กำหนดส่ง */
+.v2-days{margin-left:auto;font-size:12px;padding:4px 10px;border-radius:20px;background:#25292b;color:#b9bdbd;white-space:nowrap}
+.v2-days.soon{background:#3a2a08;color:#ffc857}
+.v2-days.late{background:#3a1020;color:#ff9aad}
+.v2-due-companies{display:grid;gap:8px;margin-top:14px}
+.v2-due-company{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:3px;padding:10px 12px;border-radius:10px;background:#1b1f21;border:1px solid #2f3437}
+.v2-due-company strong{font-size:14px}
+.v2-due-company span{font-size:12px;color:var(--muted)}
+.v2-center{text-align:center}
+/* เมนูข้าง: ไอคอนชุดเดียวกัน */
+.nav-svg svg{width:19px;height:19px;display:block}
+.sidebar .workspace-label+.nav-item{margin-top:2px}
+.nav-list>.workspace-label{margin-top:14px;padding-top:6px}
