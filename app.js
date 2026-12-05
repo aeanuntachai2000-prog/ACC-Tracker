@@ -3769,7 +3769,7 @@ function renderOverview() {
           ${taxRows.map(r => `
             <button class="v2-tax-row ${r.cls}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
               <div class="v2-row">
-                <strong>${escapeHTML(r.type)}${r.dueText ? ` <span class="v2-tax-due">(${r.dueText})</span>` : ""}</strong>
+                <strong>${escapeHTML(r.type)}</strong>
                 <span class="v2-muted">${r.s.done}/${r.s.required}</span>
                 <b class="v2-pct">${r.s.pct}%</b>
               </div>
