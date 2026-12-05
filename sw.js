@@ -6,7 +6,7 @@
    เปลี่ยน CACHE_VERSION ทุกครั้งที่อัปเดตไฟล์ เพื่อล้าง cache เก่า
    ========================================================= */
 
-const CACHE_VERSION = "acc-tracker-v7";
+const CACHE_VERSION = "acc-tracker-v8";
 
 const APP_SHELL = [
   "./",
@@ -15,7 +15,9 @@ const APP_SHELL = [
   "./app.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/icon-512.png",
+  "./icons/favicon.svg",
+  "./icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", event => {
