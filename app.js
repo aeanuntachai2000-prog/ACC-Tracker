@@ -3075,6 +3075,9 @@ function rerenderCurrentView() {
     case "calendar":
       renderDueCalendar();
       break;
+    case "taxPending":
+      if (v2Here) v2Here.restore();
+      break;
     case "companyTasks":
       if (currentCompanyId != null) renderCompanyTasks(currentCompanyId, true);
       break;
@@ -3136,6 +3139,7 @@ document.addEventListener("click", event => {
 
   if (!pageMeta[page]) return;
 
+  v2Stack = [];          // เปลี่ยนเมนู = เริ่มเส้นทางใหม่
   setActive(page);
   renderModule(page);
   closeMenu();
@@ -3705,30 +3709,19 @@ function v2CompaniesInMonth(monthTasks) {
 
 function renderOverview() {
   currentPage = "overview";
+  v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
   const monthTasks = v2PeriodTasks();
   const all = v2Stats(monthTasks);
   const comps = v2CompaniesInMonth(monthTasks);
   const finished = comps.filter(c => c.stats.left === 0 && c.stats.required > 0).length;
+  const TAX_GROUPS = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"];
 
   const groups = TASK_GROUP_ORDER
+    .filter(g => !TAX_GROUPS.includes(g))
     .map(g => ({ g, stats: v2Stats(monthTasks.filter(t => taskGroupOf(t.task_type) === g)) }))
     .filter(x => x.stats.total > 0);
 
-  const byDue = new Map();
-  monthTasks.forEach(t => {
-    const d = v2DueDate(t);
-    if (!d) return;
-    if (!byDue.has(d.getTime())) byDue.set(d.getTime(), []);
-    byDue.get(d.getTime()).push(t);
-  });
-  const dueRows = [...byDue.entries()].sort((a, b) => a[0] - b[0]).map(([time, list]) => ({
-    date: new Date(time),
-    s: v2Stats(list),
-    types: [...new Set(list.map(t => t.task_type))].sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b))
-  }));
-  const behind = comps.filter(c => c.stats.left > 0)
-    .sort((a, b) => a.stats.pct - b.stats.pct || b.stats.left - a.stats.left)
-    .slice(0, 5);
+  const taxRows = v2TaxRows(monthTasks);
 
   pageContent.innerHTML = `
     <div class="v2">
@@ -3755,42 +3748,104 @@ function renderOverview() {
         ${all.waitRecord ? `<div class="v2-note">📥 รับเอกสารแล้ว รอบันทึก ${formatNumber(all.waitRecord)} รายการ</div>` : ""}
       </section>
 
-      <h2 class="v2-h">แยกตามกลุ่มงาน</h2>
-      <section class="v2-card v2-groups">
-        ${groups.map(({ g, stats }) => `
-          <div class="v2-group">
-            <div class="v2-row">
-              <strong>${escapeHTML(g)}</strong>
-              <span class="v2-muted">${stats.done}/${stats.required}</span>
-              <b class="v2-pct">${stats.pct}%</b>
-            </div>
-            ${v2Bar(stats.pct)}
-          </div>
-        `).join("")}
-      </section>
-
-      ${dueRows.length ? `
-        <h2 class="v2-h">กำหนดส่ง</h2>
-        <section class="v2-card">
-          ${dueRows.map(r => `
-            <div class="v2-due">
-              <div class="v2-due-date"><b>${r.date.getDate()}</b><span>${THAI_MONTHS_SHORT[r.date.getMonth()]}</span></div>
-              <div class="v2-due-body">
-                <strong>${r.s.left ? `ค้าง ${r.s.left} รายการ` : "ครบแล้ว ✓"}</strong>
-                <span>${r.types.map(escapeHTML).join(" · ")}</span>
+      ${groups.length ? `
+        <h2 class="v2-h">งานประจำเดือน</h2>
+        <section class="v2-card v2-groups">
+          ${groups.map(({ g, stats }) => `
+            <div class="v2-group">
+              <div class="v2-row">
+                <strong>${escapeHTML(g)}</strong>
+                <span class="v2-muted">${stats.done}/${stats.required}</span>
+                <b class="v2-pct">${stats.pct}%</b>
               </div>
+              ${v2Bar(stats.pct)}
             </div>
           `).join("")}
         </section>` : ""}
 
-      ${behind.length ? `
-        <h2 class="v2-h">บริษัทที่ยังค้าง</h2>
-        <section class="v2-list">
-          ${behind.map(c => v2CompanyCard(c)).join("")}
-        </section>
-        <button class="v2-link" onclick="setActive('tasks');renderModule('tasks')">ดูทุกบริษัท →</button>` : ""}
+      ${taxRows.length ? `
+        <h2 class="v2-h">แบบภาษี</h2>
+        <section class="v2-card v2-tax">
+          ${taxRows.map(r => `
+            <button class="v2-tax-row ${r.cls}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+              <div class="v2-row">
+                <strong>${escapeHTML(r.type)}</strong>
+                <span class="v2-muted">${r.s.done}/${r.s.required}</span>
+                <b class="v2-pct">${r.s.pct}%</b>
+              </div>
+              <div class="v2-bar thin"><span style="width:${r.s.pct}%"></span></div>
+            </button>
+          `).join("")}
+        </section>` : ""}
     </div>
   `;
+}
+
+/** หลอดแบบภาษี: 1 แถวต่อ 1 แบบ เรียงตามวันส่ง (ไม่นับบริษัทที่ "ไม่เกี่ยวข้อง") */
+function v2TaxRows(list) {
+  const byType = new Map();
+  list.forEach(t => {
+    const g = taskGroupOf(t.task_type);
+    if (g !== "ยื่นแบบรายเดือน" && g !== "ยื่นแบบประจำปี") return;
+    if (!byType.has(t.task_type)) byType.set(t.task_type, []);
+    byType.get(t.task_type).push(t);
+  });
+  return [...byType.entries()].map(([type, items]) => {
+    const s = v2Stats(items);
+    const open = items.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)));
+    const dates = (open.length ? open : items).map(v2DueDate).filter(Boolean).sort((a, b) => a - b);
+    const due = dates[0] || null;
+    let cls = "";
+    if (s.required && s.left === 0) cls = "done";
+    else if (due && s.left > 0) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = Math.round((due - today) / 86400000);
+      cls = days < 0 ? "late" : days <= 5 ? "soon" : "";
+    }
+    const dueText = due ? `${due.getDate()} ${THAI_MONTHS_SHORT[due.getMonth()]}` : "";
+    return { type, s, due, cls, dueText };
+  })
+  .filter(r => r.s.required > 0)
+  .sort((a, b) => ((a.due || 0) - (b.due || 0)) || (taxTypeSort(a.type) - taxTypeSort(b.type)));
+}
+
+function taxTypeSort(type) { return taskTypeOrder(type); }
+
+/* ---------- บริษัทที่ยังไม่ได้ยื่นแบบหนึ่ง ---------- */
+
+function renderTaxPending(type) {
+  currentPage = "taxPending";
+  v2Here = { label: type, restore: () => { setActive("dashboard"); renderTaxPending(type); } };
+  v2MonthSwitcher();
+  const items = v2PeriodTasks().filter(t => t.task_type === type);
+  const s = v2Stats(items);
+  const open = items.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
+    .sort((a, b) => String(a.company_id).localeCompare(String(b.company_id)));
+  const doneList = items.filter(t => statusLevel(t.status) === "เสร็จแล้ว");
+  const row = t => `
+    <button class="v2-company" onclick="v2OpenCompany('${escapeHTML(t.company_id)}')">
+      <div class="v2-row">
+        <strong class="v2-ellipsis">${escapeHTML(v2CompanyName(t.company_id))}</strong>
+        <span class="v2-c-meta ${statusLevel(t.status) === "เสร็จแล้ว" ? "done" : ""}">${escapeHTML(t.status)}</span>
+        <span class="v2-tax-due">${escapeHTML(v2DueLabel(t))}</span>
+      </div>
+    </button>`;
+
+  pageContent.innerHTML = `
+    <div class="v2">
+      <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
+      <div class="v2-company-head">
+        <h1>${escapeHTML(type)}</h1>
+        <span class="v2-muted">ยื่นแล้ว ${s.done}/${s.required} บริษัท</span>
+      </div>
+      ${v2Bar(s.pct)}
+      <h2 class="v2-h">ยังไม่ได้ยื่น ${open.length} บริษัท</h2>
+      <section class="v2-list">${open.map(row).join("") || `<p class="v2-empty">ครบทุกบริษัทแล้ว</p>`}</section>
+      ${doneList.length ? `
+        <h2 class="v2-h">ยื่นแล้ว ${doneList.length} บริษัท</h2>
+        <section class="v2-list">${doneList.map(row).join("")}</section>` : ""}
+    </div>`;
+  window.scrollTo(0, 0);
 }
 
 /* ---------- รายการบริษัท ---------- */
@@ -3816,6 +3871,7 @@ function v2CompanyCard(c) {
 
 function renderCompanyList() {
   currentPage = "companyList";
+  v2Here = { label: "บริษัททั้งหมด", restore: () => { setActive("tasks"); renderCompanyList(); } };
   const comps = v2CompaniesInMonth(v2PeriodTasks());
   const q = v2CompanySearch.trim().toLowerCase();
   const shown = q
@@ -3850,6 +3906,7 @@ function v2FilterCompanies() {
 
 function renderCompanyTasks(companyId, keepScroll = false) {
   currentPage = "companyTasks";
+  v2Here = null;
   currentCompanyId = companyId;
   const list = v2PeriodTasks().filter(t => String(t.company_id) === String(companyId));
   const s = v2Stats(list);
@@ -3939,6 +3996,7 @@ function v2DaysLeftText(date) {
 
 function renderDueCalendar() {
   currentPage = "calendar";
+  v2Here = { label: "กำหนดส่ง", restore: () => { setActive("calendar"); renderDueCalendar(); } };
   const monthTasks = v2PeriodTasks();
   const byDate = new Map();
   monthTasks.forEach(t => {
@@ -3994,31 +4052,35 @@ function renderDueCalendar() {
 
 /* ---------- เปิดบริษัท / ย้อนกลับไปตำแหน่งเดิม ---------- */
 
-let v2Return = null;
+let v2Here = null;     // หน้าปัจจุบันที่กลับมาได้ { label, restore }
+let v2Stack = [];      // ประวัติ: กดย้อนกลับแล้วกลับไปหน้าและตำแหน่งเดิม
 
-const V2_RETURN_PAGES = {
-  overview: { module: "dashboard", label: "หน้าหลัก" },
-  companyList: { module: "tasks", label: "บริษัททั้งหมด" },
-  calendar: { module: "calendar", label: "กำหนดส่ง" }
-};
+function v2PushHere() {
+  if (v2Here) v2Stack.push({ ...v2Here, scroll: window.scrollY });
+}
 
 function v2OpenCompany(companyId) {
-  if (V2_RETURN_PAGES[currentPage]) {
-    v2Return = { page: currentPage, scroll: window.scrollY };
-  }
+  v2PushHere();
   renderCompanyTasks(companyId);
 }
 
+function v2OpenTax(type) {
+  v2PushHere();
+  renderTaxPending(type);
+}
+
 function v2BackLabel() {
-  return (v2Return && V2_RETURN_PAGES[v2Return.page] || V2_RETURN_PAGES.companyList).label;
+  const top = v2Stack[v2Stack.length - 1];
+  return top ? top.label : "บริษัททั้งหมด";
 }
 
 function v2Back() {
-  const target = v2Return || { page: "companyList", scroll: 0 };
-  const { module } = V2_RETURN_PAGES[target.page] || V2_RETURN_PAGES.companyList;
-  setActive(module);
-  renderModule(module);
-  // กลับไปตำแหน่งเดิมหลังวาดหน้าเสร็จ
-  requestAnimationFrame(() => window.scrollTo(0, target.scroll || 0));
-  v2Return = null;
+  const top = v2Stack.pop();
+  if (top) {
+    top.restore();
+    requestAnimationFrame(() => window.scrollTo(0, top.scroll || 0));
+  } else {
+    setActive("tasks");
+    renderModule("tasks");
+  }
 }
