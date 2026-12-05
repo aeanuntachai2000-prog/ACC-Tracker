@@ -1492,3 +1492,38 @@ body {
 .v2-c-meta.done{color:#00e5ff}
 .v2-company .v2-pct{min-width:38px;font-size:13px}
 .v2-bar.thin{height:4px;margin-top:7px}
+/* กระชับ: แถบงวด + ระยะห่างหน้าหลัก */
+.v2{gap:8px}
+.v2-month{padding:4px;border-radius:10px;gap:4px}
+.v2-month-text{display:flex;align-items:baseline;justify-content:center;gap:6px;text-align:center}
+.v2-month-text strong{font-size:14px}
+.v2-month-text span{font-size:12px}
+.v2-icon-btn{width:34px;height:34px;border-radius:8px;font-size:18px}
+.v2-h{margin:6px 2px -2px;font-size:12px}
+.v2-card,.v2-hero{padding:12px 14px;border-radius:12px}
+.v2-big{font-size:42px}
+.v2-big small{font-size:18px}
+.v2-bar{margin-top:8px}
+.v2-legend{margin-top:8px}
+.v2-note{margin-top:8px;padding:7px 10px}
+.v2-groups{gap:10px}
+.v2-due{padding:2px 0}
+.v2-due+.v2-due{padding-top:8px;margin-top:4px}
+.v2-due-date{width:42px;height:44px}
+.v2-due-date b{font-size:17px}
+.v2-link{padding:8px}
+.v2-tasks{padding:2px 14px}
+.v2-task{padding:10px 0}
+.v2-company-head h1{font-size:21px}
+@media (max-width:700px){.v2-big{font-size:40px}.page-content{padding-top:14px}}
+/* แถบงวดบนแถบด้านบน */
+.topbar-period{display:flex;align-items:center;gap:2px;background:#1d2123;border:1px solid #303639;border-radius:20px;padding:2px}
+.topbar-period[hidden]{display:none}
+.tp-btn{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--gold-light);font-size:18px;line-height:1}
+.tp-btn:active{background:#2a2e30}
+.tp-text{font-size:13px;font-weight:600;white-space:nowrap;padding:0 2px}
+.tp-text small{font-size:11px;color:var(--muted);font-weight:400}
+@media (max-width:700px){
+  .breadcrumb>span,.breadcrumb>b{display:none}   /* ซ่อน "Workspace /" ให้มีที่ */
+  .topbar-actions{gap:10px}
+}
