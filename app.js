@@ -380,11 +380,14 @@ async function handleLogin(event) {
 
     currentUser = data.user;
 
+    button.textContent = "กำลังโหลดข้อมูล...";
+
+    // โหลดข้อมูลให้เสร็จก่อน แล้วค่อยเปิดแอป (ไม่ให้เห็นหน้าว่าง/หน้าเก่า)
+    await startApplication();
+
     document.getElementById("accLoginOverlay")?.remove();
 
     await unlockApp();
-
-    await startApplication();
 
   } catch (err) {
     showLoginError(err.message || "ไม่สามารถเข้าสู่ระบบได้");
@@ -414,8 +417,7 @@ async function checkAuthentication() {
 
     currentUser = data.session.user;
 
-    await unlockApp();
-
+    // ยังไม่ปิดหน้าโหลด: รอให้ข้อมูลมาครบก่อน (initialize → startApplication → unlockApp)
     return true;
 
   } catch (err) {
@@ -474,25 +476,35 @@ async function loadCompanies() {
 
 async function loadTasks() {
   const pageSize = 1000;
-  let from = 0;
-  let allTasks = [];
+  const query = (from, withCount) => sbClient
+    .from("work_tasks")
+    .select("*", withCount ? { count: "exact" } : undefined)
+    .order("task_id", { ascending: true })
+    .range(from, from + pageSize - 1);
 
-  while (true) {
-    const { data, error } = await sbClient
-      .from("work_tasks")
-      .select("*")
-      .order("task_id", { ascending: true })
-      .range(from, from + pageSize - 1);
+  // หน้าแรกพร้อมจำนวนทั้งหมด → หน้าที่เหลือโหลดพร้อมกัน
+  const first = await query(0, true);
+  if (first.error) throw first.error;
 
-    if (error) throw error;
+  let allTasks = first.data || [];
+  const total = Number(first.count);
 
-    const batch = data || [];
-
-    allTasks = allTasks.concat(batch);
-
-    if (batch.length < pageSize) break;
-
-    from += pageSize;
+  if (Number.isFinite(total) && total > allTasks.length) {
+    const starts = [];
+    for (let from = pageSize; from < total; from += pageSize) starts.push(from);
+    const pages = await Promise.all(starts.map(from => query(from, false)));
+    pages.forEach(page => {
+      if (page.error) throw page.error;
+      allTasks = allTasks.concat(page.data || []);
+    });
+  } else if (!Number.isFinite(total) && allTasks.length === pageSize) {
+    // ไม่ได้จำนวนทั้งหมด → โหลดทีละหน้าแบบเดิม
+    for (let from = pageSize; ; from += pageSize) {
+      const page = await query(from, false);
+      if (page.error) throw page.error;
+      allTasks = allTasks.concat(page.data || []);
+      if ((page.data || []).length < pageSize) break;
+    }
   }
 
   tasks = allTasks;
@@ -3302,7 +3314,12 @@ async function startApplication() {
   const authenticated = await checkAuthentication();
 
   if (authenticated) {
-    await startApplication();
+    try {
+      await startApplication();
+    } finally {
+      // ปิดหน้าโหลดหลังวาดหน้าหลักเสร็จ (หรือหลังแสดงข้อความ error)
+      await unlockApp();
+    }
   }
 })();
 
