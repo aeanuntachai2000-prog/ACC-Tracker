@@ -1545,3 +1545,7 @@ body {
 .v2-tax-row.soon .v2-tax-due{color:#ffc857}
 .v2-tax-row.late .v2-bar span{background:#ff7a93}
 .v2-tax-row.late .v2-tax-due{color:#ff9aad}
+.v2-tax-row strong .v2-tax-due{min-width:0;font-weight:400;margin-left:2px}
+.v2-tax-row.done .v2-pct{color:#00e5ff}
+.v2-tax-row.soon .v2-pct{color:#ffc857}
+.v2-tax-row.late .v2-pct{color:#ff9aad}

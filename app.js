@@ -3769,9 +3769,9 @@ function renderOverview() {
           ${taxRows.map(r => `
             <button class="v2-tax-row ${r.cls}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
               <div class="v2-row">
-                <strong>${escapeHTML(r.type)}</strong>
-                <span class="v2-tax-count">${r.s.done}/${r.s.required}${r.s.left === 0 ? " ✓" : ""}</span>
-                <span class="v2-tax-due">${r.dueText}</span>
+                <strong>${escapeHTML(r.type)}${r.dueText ? ` <span class="v2-tax-due">(${r.dueText})</span>` : ""}</strong>
+                <span class="v2-muted">${r.s.done}/${r.s.required}</span>
+                <b class="v2-pct">${r.s.pct}%</b>
               </div>
               <div class="v2-bar thin"><span style="width:${r.s.pct}%"></span></div>
             </button>
@@ -3802,7 +3802,7 @@ function v2TaxRows(list) {
       const days = Math.round((due - today) / 86400000);
       cls = days < 0 ? "late" : days <= 5 ? "soon" : "";
     }
-    const dueText = due ? `ส่ง ${due.getDate()} ${THAI_MONTHS_SHORT[due.getMonth()]}` : "";
+    const dueText = due ? `${due.getDate()} ${THAI_MONTHS_SHORT[due.getMonth()]}` : "";
     return { type, s, due, cls, dueText };
   })
   .filter(r => r.s.required > 0)
