@@ -28,6 +28,7 @@ const pageMeta = {
   dashboard: ["Dashboard", "ภาพรวมการจัดการงานบัญชีของทุกบริษัท", "▦"],
   companies: ["Companies", "จัดการข้อมูลและภาพรวมของบริษัททั้งหมด", "▤"],
   tasks: ["Tasks", "ติดตามและจัดการงานบัญชีทุกบริษัท", "☷"],
+  search: ["Search", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
   import: ["Google Sheet Sync", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
   calendar: ["Calendar", "ปฏิทินกำหนดส่งและตารางงาน", "▦"],
   reports: ["Reports", "รายงานและวิเคราะห์ผลการดำเนินงาน", "▥"],
@@ -2516,8 +2517,13 @@ function accRenderExcelPreviewResult() {
 
 function renderModule(page) {
   if (page === "dashboard") {
-    renderDashboard();
+    renderOverview();
     location.hash = "dashboard";
+    return;
+  }
+
+  if (page === "search") {
+    renderTasksPage();
     return;
   }
 
@@ -2527,7 +2533,7 @@ function renderModule(page) {
   }
 
   if (page === "tasks") {
-    renderTasksPage();
+    renderCompanyList();
     return;
   }
 
@@ -3039,6 +3045,16 @@ function rerenderCurrentView() {
   updateNavigationCounts();
 
   switch (currentPage) {
+    case "overview":
+      renderOverview();
+      break;
+    case "companyList":
+      renderCompanyList();
+      break;
+    case "companyTasks":
+      if (currentCompanyId != null) renderCompanyTasks(currentCompanyId, true);
+      break;
+    case "search":
     case "tasks":
       renderTaskTable();
       break;
@@ -3488,4 +3504,308 @@ async function accRefreshAfterImport() {
     accImportPreviewResult.groups =
       accBuildImportGroups(accImportPreviewResult.normalizedRows);
   }
+}
+
+
+/* =========================================================
+   22. V2 VIEWS — ภาพรวม (Dashboard) + งานแบบรายบริษัท
+   ========================================================= */
+
+const V2_LEVEL_CLASS = {
+  "เสร็จแล้ว": "done",
+  "กำลังดำเนินการ": "doing",
+  "ยังไม่เริ่ม": "todo",
+  "ไม่เกี่ยวข้อง": "na"
+};
+
+const THAI_MONTHS_SHORT = [
+  "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+  "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+];
+
+function v2MonthTasks() {
+  const tax = getTaxMonth();
+  return tasks.filter(t =>
+    Number(t.buddhist_year) === Number(tax.year) &&
+    Number(t.month) === Number(tax.month)
+  );
+}
+
+/** สรุปตัวเลขของชุดงาน: ไม่นับงาน "ไม่เกี่ยวข้อง" ในฐาน % */
+function v2Stats(list) {
+  const s = { total: list.length, done: 0, doing: 0, todo: 0, na: 0, waitRecord: 0 };
+  list.forEach(t => {
+    const cls = V2_LEVEL_CLASS[statusLevel(t.status)] || "todo";
+    s[cls]++;
+    if (t.status === "รับแล้ว รอบันทึก") s.waitRecord++;
+  });
+  s.required = s.total - s.na;
+  s.left = s.required - s.done;
+  s.pct = s.required ? Math.round(s.done / s.required * 100) : 0;
+  return s;
+}
+
+function v2Bar(pct) {
+  return `<div class="v2-bar"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`;
+}
+
+/** "ส่ง 15 ธ.ค." สำหรับงานยื่นแบบรายเดือน */
+function v2DueDay(taskType) {
+  if (taskGroupOf(taskType) !== "ยื่นแบบรายเดือน") return null;
+  return String(taskType).includes("ภ.พ.30") ? 23 : 15;
+}
+
+function v2DueLabel(taskType) {
+  const day = v2DueDay(taskType);
+  if (!day) return "";
+  const tax = getTaxMonth();
+  const due = getFilingMonth(tax.year, tax.month);
+  return `ส่ง ${day} ${THAI_MONTHS_SHORT[due.month - 1]}`;
+}
+
+function v2MonthSwitcher() {
+  const tax = getTaxMonth();
+  return `
+    <div class="v2-month">
+      <button class="v2-icon-btn" onclick="v2ShiftMonth(-1)" aria-label="เดือนก่อนหน้า">‹</button>
+      <div class="v2-month-text">
+        <strong>งวด ${THAI_MONTHS[tax.month - 1]} ${tax.year}</strong>
+        <span>ทำงานเดือน ${THAI_MONTHS[currentMonthIndex]} ${currentBuddhistYear}</span>
+      </div>
+      <button class="v2-icon-btn" onclick="v2ShiftMonth(1)" aria-label="เดือนถัดไป">›</button>
+    </div>`;
+}
+
+function v2ShiftMonth(delta) {
+  currentMonthIndex += delta;
+  if (currentMonthIndex < 0) { currentMonthIndex = 11; currentBuddhistYear -= 1; }
+  if (currentMonthIndex > 11) { currentMonthIndex = 0; currentBuddhistYear += 1; }
+  rerenderCurrentView();
+}
+
+function v2CompanyName(cid) {
+  const c = companies.find(x => String(x.company_id) === String(cid));
+  return c ? getCompanyName(c) : String(cid);
+}
+
+function v2CompaniesInMonth(monthTasks) {
+  const map = new Map();
+  monthTasks.forEach(t => {
+    const cid = String(t.company_id);
+    if (!map.has(cid)) map.set(cid, []);
+    map.get(cid).push(t);
+  });
+  return [...map.entries()]
+    .map(([cid, list]) => ({ cid, name: v2CompanyName(cid), list, stats: v2Stats(list) }))
+    .sort((a, b) => a.cid.localeCompare(b.cid));
+}
+
+/* ---------- ภาพรวม ---------- */
+
+function renderOverview() {
+  currentPage = "overview";
+  const monthTasks = v2MonthTasks();
+  const all = v2Stats(monthTasks);
+  const comps = v2CompaniesInMonth(monthTasks);
+  const finished = comps.filter(c => c.stats.left === 0 && c.stats.required > 0).length;
+
+  const groups = TASK_GROUP_ORDER
+    .map(g => ({ g, stats: v2Stats(monthTasks.filter(t => taskGroupOf(t.task_type) === g)) }))
+    .filter(x => x.stats.total > 0);
+
+  const dueRows = [15, 23].map(day => {
+    const list = monthTasks.filter(t => v2DueDay(t.task_type) === day);
+    const s = v2Stats(list);
+    const types = [...new Set(list.map(t => t.task_type))]
+      .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
+    return { day, s, types };
+  }).filter(r => r.s.total > 0);
+
+  const tax = getTaxMonth();
+  const due = getFilingMonth(tax.year, tax.month);
+  const behind = comps.filter(c => c.stats.left > 0)
+    .sort((a, b) => a.stats.pct - b.stats.pct || b.stats.left - a.stats.left)
+    .slice(0, 5);
+
+  pageContent.innerHTML = `
+    <div class="v2">
+      ${v2MonthSwitcher()}
+
+      <section class="v2-hero">
+        <div class="v2-hero-top">
+          <div>
+            <span class="v2-label">ความคืบหน้างวดนี้</span>
+            <div class="v2-big">${all.pct}<small>%</small></div>
+          </div>
+          <div class="v2-hero-side">
+            <div><b>${formatNumber(all.done)}</b><span>เสร็จ</span></div>
+            <div><b>${formatNumber(all.left)}</b><span>เหลือ</span></div>
+            <div><b>${finished}/${comps.length}</b><span>บริษัทครบ</span></div>
+          </div>
+        </div>
+        ${v2Bar(all.pct)}
+        <div class="v2-legend">
+          <span class="v2-dot done"></span>เสร็จ ${formatNumber(all.done)}
+          <span class="v2-dot doing"></span>กำลังทำ ${formatNumber(all.doing)}
+          <span class="v2-dot todo"></span>ยังไม่เริ่ม ${formatNumber(all.todo)}
+        </div>
+        ${all.waitRecord ? `<div class="v2-note">📥 รับเอกสารแล้ว รอบันทึก ${formatNumber(all.waitRecord)} รายการ</div>` : ""}
+      </section>
+
+      <h2 class="v2-h">แยกตามกลุ่มงาน</h2>
+      <section class="v2-card v2-groups">
+        ${groups.map(({ g, stats }) => `
+          <div class="v2-group">
+            <div class="v2-row">
+              <strong>${escapeHTML(g)}</strong>
+              <span class="v2-muted">${stats.done}/${stats.required}</span>
+              <b class="v2-pct">${stats.pct}%</b>
+            </div>
+            ${v2Bar(stats.pct)}
+          </div>
+        `).join("")}
+      </section>
+
+      ${dueRows.length ? `
+        <h2 class="v2-h">กำหนดส่ง</h2>
+        <section class="v2-card">
+          ${dueRows.map(r => `
+            <div class="v2-due">
+              <div class="v2-due-date"><b>${r.day}</b><span>${THAI_MONTHS_SHORT[due.month - 1]}</span></div>
+              <div class="v2-due-body">
+                <strong>${r.s.left ? `ค้าง ${r.s.left} รายการ` : "ครบแล้ว ✓"}</strong>
+                <span>${r.types.map(escapeHTML).join(" · ")}</span>
+              </div>
+            </div>
+          `).join("")}
+        </section>` : ""}
+
+      ${behind.length ? `
+        <h2 class="v2-h">บริษัทที่ยังค้าง</h2>
+        <section class="v2-list">
+          ${behind.map(c => v2CompanyCard(c)).join("")}
+        </section>
+        <button class="v2-link" onclick="setActive('tasks');renderModule('tasks')">ดูทุกบริษัท →</button>` : ""}
+    </div>
+  `;
+}
+
+/* ---------- รายการบริษัท ---------- */
+
+let v2CompanySearch = "";
+
+function v2CompanyCard(c) {
+  const s = c.stats;
+  const tag = s.left === 0 && s.required > 0
+    ? `<span class="v2-tag done">ครบ</span>`
+    : `<span class="v2-tag">เหลือ ${s.left}</span>`;
+  return `
+    <button class="v2-company" onclick="renderCompanyTasks('${escapeHTML(c.cid)}')">
+      <div class="v2-row">
+        <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
+        ${tag}
+      </div>
+      <div class="v2-row v2-muted">
+        <span>${escapeHTML(c.cid)}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>
+        <b class="v2-pct">${s.pct}%</b>
+      </div>
+      ${v2Bar(s.pct)}
+    </button>`;
+}
+
+function renderCompanyList() {
+  currentPage = "companyList";
+  const comps = v2CompaniesInMonth(v2MonthTasks());
+  const q = v2CompanySearch.trim().toLowerCase();
+  const shown = q
+    ? comps.filter(c => (c.name + " " + c.cid).toLowerCase().includes(q))
+    : comps;
+
+  pageContent.innerHTML = `
+    <div class="v2">
+      ${v2MonthSwitcher()}
+      <input class="v2-search" type="search" placeholder="ค้นหาบริษัท"
+        value="${escapeHTML(v2CompanySearch)}"
+        oninput="v2CompanySearch=this.value;v2FilterCompanies()">
+      <section class="v2-list" id="v2CompanyList">
+        ${shown.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่มีงานในงวดนี้</p>`}
+      </section>
+      <button class="v2-link" onclick="setActive('search');renderModule('search')">ค้นหางานทุกเดือน (ตัวกรองละเอียด) →</button>
+    </div>
+  `;
+}
+
+/** กรองรายการโดยไม่วาดช่องค้นหาใหม่ (คีย์บอร์ดไม่หุบ) */
+function v2FilterCompanies() {
+  const box = document.getElementById("v2CompanyList");
+  if (!box) return;
+  const q = v2CompanySearch.trim().toLowerCase();
+  const comps = v2CompaniesInMonth(v2MonthTasks())
+    .filter(c => !q || (c.name + " " + c.cid).toLowerCase().includes(q));
+  box.innerHTML = comps.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่พบบริษัท</p>`;
+}
+
+/* ---------- งานของบริษัท ---------- */
+
+function renderCompanyTasks(companyId, keepScroll = false) {
+  currentPage = "companyTasks";
+  currentCompanyId = companyId;
+  const list = v2MonthTasks().filter(t => String(t.company_id) === String(companyId));
+  const s = v2Stats(list);
+
+  const groups = TASK_GROUP_ORDER.map(g => ({
+    g,
+    items: list.filter(t => taskGroupOf(t.task_type) === g)
+      .sort((a, b) => taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
+  })).filter(x => x.items.length);
+
+  pageContent.innerHTML = `
+    <div class="v2">
+      <button class="v2-back" onclick="setActive('tasks');renderModule('tasks')">‹ บริษัททั้งหมด</button>
+      <div class="v2-company-head">
+        <h1>${escapeHTML(v2CompanyName(companyId))}</h1>
+        <span class="v2-muted">${escapeHTML(companyId)}</span>
+      </div>
+      ${v2MonthSwitcher()}
+      <section class="v2-card">
+        <div class="v2-row">
+          <span>เสร็จ ${s.done}/${s.required}${s.waitRecord ? ` · รอบันทึก ${s.waitRecord}` : ""}</span>
+          <b class="v2-pct">${s.pct}%</b>
+        </div>
+        ${v2Bar(s.pct)}
+      </section>
+
+      ${groups.length ? groups.map(({ g, items }) => `
+        <h2 class="v2-h">${escapeHTML(g)}</h2>
+        <section class="v2-card v2-tasks">
+          ${items.map(t => `
+            <div class="v2-task">
+              <div class="v2-row">
+                <strong>${escapeHTML(t.task_type)}</strong>
+                ${v2DueLabel(t.task_type) ? `<span class="v2-due-chip">${v2DueLabel(t.task_type)}</span>` : ""}
+              </div>
+              <div class="v2-status-set">
+                ${statusOptionsFor(t.task_type).map(st => `
+                  <button
+                    class="v2-st ${V2_LEVEL_CLASS[statusLevel(st)] || "todo"} ${t.status === st ? "on" : ""}"
+                    onclick="v2SetStatus('${escapeHTML(t.task_id)}', '${escapeHTML(st)}', this)"
+                  >${escapeHTML(st)}</button>
+                `).join("")}
+              </div>
+              ${t.note ? `<p class="v2-task-note">📝 ${escapeHTML(t.note)}</p>` : ""}
+            </div>
+          `).join("")}
+        </section>
+      `).join("") : `<p class="v2-empty">ไม่มีงานของบริษัทนี้ในงวดนี้</p>`}
+    </div>
+  `;
+  if (!keepScroll) window.scrollTo(0, 0);
+}
+
+async function v2SetStatus(taskId, status, button) {
+  const holder = { disabled: false, value: "" };
+  const set = button.closest(".v2-status-set");
+  set?.classList.add("busy");
+  await updateTaskStatus(taskId, status, holder);
+  set?.classList.remove("busy");
 }
