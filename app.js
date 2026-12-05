@@ -3656,8 +3656,8 @@ function v2MonthSwitcher() {
     <div class="v2-month">
       <button class="v2-icon-btn" onclick="v2ShiftMonth(-1)" aria-label="เดือนก่อนหน้า">‹</button>
       <div class="v2-month-text">
-        <strong>งวด ${THAI_MONTHS[tax.month - 1]} ${tax.year}</strong>
-        <span>ทำงานเดือน ${THAI_MONTHS[currentMonthIndex]} ${currentBuddhistYear}</span>
+        <strong>งวด ${THAI_MONTHS_SHORT[tax.month - 1]} ${tax.year}</strong>
+        <span>· ทำงาน ${THAI_MONTHS_SHORT[currentMonthIndex]}</span>
       </div>
       <button class="v2-icon-btn" onclick="v2ShiftMonth(1)" aria-label="เดือนถัดไป">›</button>
     </div>`;
