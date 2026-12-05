@@ -1531,3 +1531,17 @@ body {
 .app-icon-btn{width:40px;height:40px;padding:0;border-radius:10px;background:#15181b;border:1px solid #4a4130}
 .app-icon-btn svg{display:block;margin:auto}
 .brand-mark svg{width:28px;height:28px}
+/* หลอดแบบภาษี */
+.v2-tax{display:grid;gap:2px;padding:6px 10px}
+.v2-tax-row{all:unset;box-sizing:border-box;cursor:pointer;display:block;padding:8px 4px;border-radius:8px}
+.v2-tax-row:active{background:#25292b}
+.v2-tax-row+.v2-tax-row{border-top:1px solid #2c3134}
+.v2-tax-row strong{flex:1;font-size:14px;font-weight:600}
+.v2-tax-count{font-size:13px;color:#d8dbd9;min-width:44px;text-align:right}
+.v2-tax-due{font-size:12px;color:var(--muted);min-width:64px;text-align:right;white-space:nowrap}
+.v2-tax-row.done .v2-bar span{background:#00c2d6}
+.v2-tax-row.done .v2-tax-count{color:#00e5ff}
+.v2-tax-row.soon .v2-bar span{background:#ffc857}
+.v2-tax-row.soon .v2-tax-due{color:#ffc857}
+.v2-tax-row.late .v2-bar span{background:#ff7a93}
+.v2-tax-row.late .v2-tax-due{color:#ff9aad}
