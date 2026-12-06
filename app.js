@@ -3017,14 +3017,21 @@ async function updateTaskStatus(taskId, newStatus, selectElement) {
   selectElement.disabled = true;
 
   // Step 1: UPDATE work_tasks
-  const { error: updateError } = await sbClient
+  // .select() ให้ฐานข้อมูลส่งแถวที่แก้จริงกลับมา: ถ้าไม่มีแถวกลับมา (เช่นหมดเวลาเข้าสู่ระบบ
+  // หรือไม่มีสิทธิ์) ถือว่าไม่สำเร็จ ไม่ใช่ขึ้นว่าบันทึกแล้วทั้งที่ข้อมูลไม่เข้า
+  const { data: savedRows, error: updateError } = await sbClient
     .from("work_tasks")
     .update({ status: newStatus })
-    .eq("task_id", taskId);
+    .eq("task_id", taskId)
+    .select("task_id,status");
 
-  if (updateError) {
-    console.error("Update task error:", updateError);
-    showToast("บันทึกไม่สำเร็จ: " + updateError.message);
+  const saved = !updateError && Array.isArray(savedRows) && savedRows.length === 1 && savedRows[0].status === newStatus;
+
+  if (!saved) {
+    console.error("Update task error:", updateError || savedRows);
+    showToast(updateError
+      ? "บันทึกไม่สำเร็จ: " + updateError.message
+      : "บันทึกไม่สำเร็จ: ฐานข้อมูลไม่ได้รับการแก้ไข ลองเข้าสู่ระบบใหม่");
 
     selectElement.value = previousStatus;
     selectElement.disabled = false;
