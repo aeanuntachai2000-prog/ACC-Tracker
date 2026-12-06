@@ -3645,15 +3645,17 @@ function v2FilingWindow(task) {
  */
 function v2PeriodTasks() {
   const workStart = new Date(currentBuddhistYear - 543, currentMonthIndex, 1);
-  const workEnd = new Date(currentBuddhistYear - 543, currentMonthIndex + 1, 0);
   const monthly = v2MonthTasks().filter(t => taskGroupOf(t.task_type) !== "ยื่นแบบประจำปี");
-  // แบบประจำปี: แสดงเฉพาะรอบบัญชีปัจจุบัน — ตั้งแต่ปิดรอบ (ครึ่งปี/ทั้งปี) ถึงเดือนที่ครบกำหนด
+  // แบบประจำปี: แสดงเฉพาะรอบบัญชีปัจจุบัน — ตั้งแต่งวดแรกหลังปิดรอบ (ครึ่งปี/ทั้งปี) ถึงเดือนที่ครบกำหนด
   // รอบที่ผ่านไปแล้วไม่แสดงซ้ำ และข้ามรอบที่บริษัทยังไม่ได้เริ่มกิจการ
+  // เริ่มแสดงตั้งแต่งวดภาษีแรกหลังปิดรอบ (ปิด 31 ธ.ค. → เริ่มงวด ม.ค. ซึ่งทำงานใน ก.พ.)
+  const tax = getTaxMonth();
+  const taxStart = new Date(tax.year - 543, tax.month - 1, 1);
   const annual = tasks.filter(t => {
     const w = v2FilingWindow(t);
     if (!w || w.notRequired) return false;
     const dueMonthEnd = new Date(w.due.getFullYear(), w.due.getMonth() + 1, 0);
-    return w.start <= workEnd && dueMonthEnd >= workStart;
+    return w.start <= taxStart && dueMonthEnd >= workStart;
   });
   return monthly.concat(annual);
 }
