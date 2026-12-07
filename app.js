@@ -3727,6 +3727,87 @@ function v2CompaniesInMonth(monthTasks) {
 
 /* ---------- ภาพรวม ---------- */
 
+/* ---------- วงแหวนความคืบหน้า (หน้าหลัก) ----------
+   ไล่สีตามแนววงด้วย conic gradient เส้นเดียว หัวจางเข้ามาจากราง ปลายมนความหนาเท่าวง
+   ครบ 100% → ค่อย ๆ กลายเป็นสีเขียวล้วนทั้งวง + เรืองแสง */
+let v2RingKey = "";
+const V2_RING = {
+  big:  { th: 16, stops: [[0, "#0e7f78"], [.45, "#36d6c4"], [.86, "#f0dca6"], [1, "#f0dca6"]] },
+  mini: { th: 9,  stops: [[0, "#8a6a2e"], [.55, "#d9bc78"], [.9, "#f0dca6"], [1, "#f0dca6"]] },
+  miniNear: [[0, "#8a6a2e"], [.55, "#d9bc78"], [.9, "#fff3cf"], [1, "#fff3cf"]],
+  done: [[0, "#0e7f78"], [.55, "#36d6c4"], [.9, "#b9fff4"], [1, "#b9fff4"]],
+  solid: "47,212,196",
+};
+const v2Hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function v2Mix(stops, t) {
+  for (let i = 1; i < stops.length; i++) {
+    if (t <= stops[i][0]) {
+      const [a0, c0] = stops[i - 1], [a1, c1] = stops[i], k = (t - a0) / Math.max(1e-6, a1 - a0);
+      const x = v2Hex(c0), y = v2Hex(c1);
+      return x.map((v, j) => Math.round(v + (y[j] - v) * k)).join(",");
+    }
+  }
+  return v2Hex(stops[stops.length - 1][1]).join(",");
+}
+function v2DrawRing(cv, frac, th, stops, solidA) {
+  const S = cv.clientWidth; if (!S) return;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(S * dpr)) cv.width = cv.height = Math.round(S * dpr);
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
+  const c = S / 2, r = c - th / 2, start = -Math.PI / 2, end = start + frac * 2 * Math.PI;
+  g.lineWidth = th; g.lineCap = "butt"; g.strokeStyle = "rgba(255,255,255,.08)";
+  g.beginPath(); g.arc(c, c, r, 0, 2 * Math.PI); g.stroke();
+  cv.classList.toggle("glow", frac >= 0.999);
+  if (frac <= 0) return;
+  const span = end - start, fr = span / (2 * Math.PI);
+  if (g.createConicGradient) {
+    const grad = g.createConicGradient(start, c, c), fadeT = Math.min(.5, .25 / span);
+    grad.addColorStop(0, `rgba(${v2Mix(stops, 0)},0)`);
+    grad.addColorStop(fadeT * fr, `rgb(${v2Mix(stops, fadeT)})`);
+    stops.forEach(([t]) => { if (t > fadeT) grad.addColorStop(t * fr, `rgb(${v2Mix(stops, t)})`); });
+    grad.addColorStop(Math.min(1, fr + .002), `rgb(${v2Mix(stops, 1)})`);
+    if (fr < .998) grad.addColorStop(Math.min(1, fr + .003), "rgba(0,0,0,0)");
+    g.strokeStyle = grad;
+  } else g.strokeStyle = `rgb(${v2Mix(stops, 1)})`;
+  g.beginPath(); g.arc(c, c, r, start, end); g.stroke();
+  g.lineCap = "round"; g.strokeStyle = `rgb(${v2Mix(stops, 1)})`;
+  g.beginPath(); g.arc(c, c, r, end - .001, end); g.stroke();
+  if (frac >= 0.999 && solidA > 0) {
+    g.lineCap = "butt"; g.strokeStyle = `rgba(${V2_RING.solid},${solidA})`;
+    g.beginPath(); g.arc(c, c, r, 0, 2 * Math.PI); g.stroke();
+  }
+}
+function v2PaintRings(root, e, solidA) {
+  root.querySelectorAll("canvas[data-ring]").forEach(cv => {
+    const pct = Math.max(0, Math.min(100, Number(cv.dataset.pct) || 0));
+    if (cv.dataset.ring === "big") return v2DrawRing(cv, pct / 100 * e, V2_RING.big.th, V2_RING.big.stops, solidA);
+    const stops = pct >= 100 ? V2_RING.done : pct >= 90 ? V2_RING.miniNear : V2_RING.mini.stops;
+    v2DrawRing(cv, pct / 100 * e, V2_RING.mini.th, stops, solidA);
+  });
+}
+/** วาดวงแหวน + นับตัวเลขขึ้น (เฉพาะตอนเปิดหน้า/เปลี่ยนงวด) แล้วค่อยเปลี่ยนวงที่ครบเป็นสีเดียว */
+function v2PaintHome(animate) {
+  const root = pageContent.querySelector(".v2-home"); if (!root) return;
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const nums = root.querySelectorAll("[data-count]");
+  if (!animate || reduce) { v2PaintRings(root, 1, 1); return; }
+  const t0 = performance.now(), dur = 1000;
+  (function tick(now) {
+    if (!root.isConnected) return;
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    nums.forEach(el => { el.textContent = formatNumber(Math.round(Number(el.dataset.count) * e)); });
+    v2PaintRings(root, e, 0);
+    if (k < 1) return requestAnimationFrame(tick);
+    const s0 = performance.now() + 250;
+    (function fade(n2) {
+      if (!root.isConnected) return;
+      const a = Math.max(0, Math.min(1, (n2 - s0) / 600));
+      v2PaintRings(root, 1, a);
+      if (a < 1) requestAnimationFrame(fade);
+    })(performance.now());
+  })(t0);
+}
+
 function renderOverview() {
   currentPage = "overview";
   v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
@@ -3743,54 +3824,54 @@ function renderOverview() {
 
   const taxRows = v2TaxRows(monthTasks);
 
+  const ringKey = `${currentBuddhistYear}-${currentMonthIndex}`;
+  const animateRings = v2RingKey !== ringKey;      // แอนิเมชันเฉพาะตอนเปิดหน้า/เปลี่ยนงวด ไม่เล่นซ้ำตอนข้อมูลรีเฟรช
+  v2RingKey = ringKey;
+  const dot = (cls) => `<i class="v2-sdot ${cls}"></i>`;
+
   pageContent.innerHTML = `
     <div class="v2 v2-home">
       ${v2MonthSwitcher()}
 
-      <section class="v2-hero">
-        <div class="v2-hero-top">
-          <div>
-            <span class="v2-label">ความคืบหน้างวดนี้</span>
-            <div class="v2-big">${all.pct}<small>%</small></div>
-          </div>
-          <div class="v2-hero-side">
-            <div><b>${formatNumber(all.done)}</b><span>เสร็จ</span></div>
-            <div><b>${formatNumber(all.left)}</b><span>เหลือ</span></div>
-            <div><b>${finished}/${comps.length}</b><span>บริษัทครบ</span></div>
-          </div>
+      <section class="v2-hero v2-hero-ring ${all.required && all.left === 0 ? "full" : ""}">
+        <div class="v2-ring big">
+          <canvas data-ring="big" data-pct="${all.pct}"></canvas>
+          <div class="v2-ring-c"><div><b data-count="${all.pct}">${all.pct}</b><small>%</small><em>${all.required && all.left === 0 ? "ครบทุกงาน" : "งวดนี้"}</em></div></div>
         </div>
-        ${v2Bar(all.pct)}
-        <div class="v2-legend">
-          <span class="v2-dot done"></span>เสร็จ ${formatNumber(all.done)}
-          <span class="v2-dot doing"></span>กำลังทำ ${formatNumber(all.doing)}
-          <span class="v2-dot todo"></span>ยังไม่เริ่ม ${formatNumber(all.todo)}
+        <div class="v2-hero-stats">
+          <div class="v2-hstat">${dot("done")}เสร็จ<b data-count="${all.done}">${formatNumber(all.done)}</b></div>
+          <div class="v2-hstat">${dot("doing")}กำลังทำ<b data-count="${all.doing}">${formatNumber(all.doing)}</b></div>
+          <div class="v2-hstat">${dot("todo")}ยังไม่เริ่ม<b data-count="${all.todo}">${formatNumber(all.todo)}</b></div>
+          <div class="v2-hstat co">บริษัทครบ<b>${finished}/${comps.length}</b></div>
         </div>
-        ${all.waitRecord ? `<div class="v2-note">📥 รับเอกสารแล้ว รอบันทึก ${formatNumber(all.waitRecord)} รายการ</div>` : ""}
+        ${all.waitRecord
+          ? `<div class="v2-note">📥 รับเอกสารแล้ว รอบันทึก ${formatNumber(all.waitRecord)} รายการ</div>`
+          : (all.required && all.left === 0 ? `<div class="v2-note ok">✓ ปิดงานครบทุกบริษัทในงวดนี้</div>` : "")}
       </section>
 
       ${groups.length ? `
         <h2 class="v2-h">งานประจำเดือน</h2>
-        <section class="v2-card v2-groups">
+        <section class="v2-tiles" style="--n:${Math.min(groups.length, 3)}">
           ${groups.map(({ g, stats }) => `
-            <div class="v2-group">
-              <div class="v2-row">
-                <strong>${escapeHTML(g)}</strong>
-                <span class="v2-muted">${stats.done}/${stats.required}</span>
-                <b class="v2-pct">${stats.pct}%</b>
+            <div class="v2-card v2-tile ${stats.required && stats.left === 0 ? "done" : stats.pct === 0 ? "zero" : ""}">
+              <div class="v2-ring mini">
+                <canvas data-ring="mini" data-pct="${stats.pct}"></canvas>
+                <span data-count="${stats.pct}">${stats.pct}</span>
               </div>
-              ${v2Bar(stats.pct)}
+              <b>${escapeHTML(g)}</b>
+              <small>${stats.done}/${stats.required}</small>
             </div>
           `).join("")}
         </section>` : ""}
 
       ${taxRows.length ? `
         <h2 class="v2-h">แบบภาษี</h2>
-        <section class="v2-card v2-tax">
+        <section class="v2-card v2-tax v2-tax-thin">
           ${taxRows.map(r => `
-            <button class="v2-tax-row ${r.cls}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+            <button class="v2-tax-row ${r.cls} ${r.s.pct === 0 ? "zero" : ""}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
               <div class="v2-row">
                 <strong>${escapeHTML(r.type)}</strong>
-                <span class="v2-muted">${r.s.done}/${r.s.required}</span>
+                <span class="v2-frac">${r.s.done}/${r.s.required}</span>
                 <b class="v2-pct">${r.s.pct}%</b>
               </div>
               ${v2Bar(r.s.pct, "thin")}
@@ -3799,6 +3880,7 @@ function renderOverview() {
         </section>` : ""}
     </div>
   `;
+  v2PaintHome(animateRings);
 }
 
 /** หลอดแบบภาษี: 1 แถวต่อ 1 แบบ เรียงตามวันส่ง (ไม่นับบริษัทที่ "ไม่เกี่ยวข้อง") */
