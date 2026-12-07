@@ -1925,3 +1925,6 @@ html[data-theme="gold"] .v2-days.late{background:#3b2d2c;color:#dc9289}
 }
 /* ธีมทอง: หัวข้อส่วนในหน้าหลัก/หน้าบริษัทใช้ระยะกระชับเท่าธีมอื่น (เดิมเว้นมากเกินจนหน้าหลักล้นจอ) */
 html[data-theme="gold"] .v2-home .v2-h,html[data-theme="gold"] .v2-ctasks .v2-h{margin:4px 6px -1px;line-height:1.5}
+
+/* หัวข้อ "ภาพรวม" เหนือการ์ดบนสุด: ชิดขอบบน ไม่เพิ่มความสูงหน้า */
+.v2-home .v2-h.v2-h-first,html[data-theme] .v2-home .v2-h.v2-h-first{margin-top:-6px}
