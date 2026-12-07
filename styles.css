@@ -1928,3 +1928,39 @@ html[data-theme="gold"] .v2-home .v2-h,html[data-theme="gold"] .v2-ctasks .v2-h{
 
 /* หัวข้อ "ภาพรวม" เหนือการ์ดบนสุด: ชิดขอบบน ไม่เพิ่มความสูงหน้า */
 .v2-home .v2-h.v2-h-first,html[data-theme] .v2-home .v2-h.v2-h-first{margin-top:-6px}
+
+/* ==========================================
+   หน้างาน: รายชื่อบริษัทแบบแถวชิด (กล่องเดียว แบ่งแถวด้วยหลอดความคืบหน้าบาง ๆ)
+========================================== */
+.v2-chev{display:none}
+.v2-list.v2-rows{gap:0;padding:2px 14px;border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.10);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+html .v2-rows .v2-company,html[data-theme] .v2-rows .v2-company{background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:11px 0 0!important;transform:none!important}
+.v2-rows .v2-company:active{opacity:.6}
+.v2-rows .v2-company .v2-row{gap:8px}
+.v2-rows .v2-company strong{font-size:14.5px;font-weight:500}
+.v2-rows .v2-c-meta{font-size:11.5px}
+.v2-rows .v2-pct{min-width:34px;text-align:right;font-size:13px}
+.v2-rows .v2-chev{display:block;color:#6a7174;font-size:18px;line-height:1;margin-left:-2px}
+html .v2-rows .v2-bar,html[data-theme] .v2-rows .v2-bar{height:2px!important;margin-top:10px;border-radius:2px;box-shadow:none!important}
+.v2-rows .v2-company:last-child .v2-bar{margin-bottom:9px}
+html[data-theme="silver"] .v2-list.v2-rows{background:#17171A;border-color:#2A2A2E;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:16px}
+html[data-theme="gold"] .v2-list.v2-rows{background:linear-gradient(145deg,#23272a,#1e2224);border-color:#343a3d;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:12px}
+.v2-list.v2-rows{grid-template-columns:minmax(0,1fr)}
+.v2-rows .v2-company{min-width:0;width:100%}
+.v2-rows .v2-company strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v2-rows .v2-company .v2-row{min-width:0;width:100%}
+.v2-rows .v2-company strong{flex:1 1 0}
+.v2-rows .v2-c-meta,.v2-rows .v2-pct,.v2-rows .v2-chev{flex:none}
+
+/* สลับแถว / การ์ด ข้างช่องค้นหา */
+.v2-list-tools{display:flex;gap:8px;align-items:center}
+.v2-list-tools .v2-search{flex:1;min-width:0}
+.v2-seg{display:flex;flex:none;height:46px;padding:3px;gap:2px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05)}
+.v2-seg button{width:40px;border:0;border-radius:9px;background:transparent;color:#858b8d;display:grid;place-items:center}
+.v2-seg button.on{background:rgba(226,201,135,.16);color:var(--gold-light)}
+html[data-theme="silver"] .v2-seg{background:#17171A;border-color:#2A2A2E}
+html[data-theme="silver"] .v2-seg button.on{background:#2C2C30;color:#F5F5F7}
+html[data-theme="gold"] .v2-seg{background:#202426;border-color:#3b4144}
+html[data-theme="gold"] .v2-seg button.on{background:linear-gradient(90deg,rgba(198,164,91,.22),rgba(198,164,91,.08));color:var(--gold-light)}

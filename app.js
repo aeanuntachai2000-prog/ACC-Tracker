@@ -4003,9 +4003,20 @@ function v2CompanyCard(c) {
         <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
         ${meta}
         <b class="v2-pct">${s.pct}%</b>
+        <span class="v2-chev" aria-hidden="true">›</span>
       </div>
       ${v2Bar(s.pct, "thin")}
     </button>`;
+}
+
+/* รูปแบบรายชื่อบริษัท: "rows" (แถวชิด) หรือ "cards" (การ์ด) — จำไว้ในเครื่อง */
+let v2ListMode = (() => { try { return localStorage.getItem("acc-list-mode") === "cards" ? "cards" : "rows"; } catch (e) { return "rows"; } })();
+function v2SetListMode(mode) {
+  v2ListMode = mode === "cards" ? "cards" : "rows";
+  try { localStorage.setItem("acc-list-mode", v2ListMode); } catch (e) {}
+  const y = window.scrollY;
+  renderCompanyList();
+  window.scrollTo(0, y);
 }
 
 function renderCompanyList() {
@@ -4020,10 +4031,18 @@ function renderCompanyList() {
   pageContent.innerHTML = `
     <div class="v2">
       ${v2MonthSwitcher()}
-      <input class="v2-search" type="search" placeholder="ค้นหาบริษัท"
-        value="${escapeHTML(v2CompanySearch)}"
-        oninput="v2CompanySearch=this.value;v2FilterCompanies()">
-      <section class="v2-list" id="v2CompanyList">
+      <div class="v2-list-tools">
+        <input class="v2-search" type="search" placeholder="ค้นหาบริษัท"
+          value="${escapeHTML(v2CompanySearch)}"
+          oninput="v2CompanySearch=this.value;v2FilterCompanies()">
+        <div class="v2-seg" role="group" aria-label="รูปแบบรายการ">
+          <button type="button" class="${v2ListMode === "rows" ? "on" : ""}" aria-pressed="${v2ListMode === "rows"}" aria-label="แบบแถว" onclick="v2SetListMode('rows')">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+          <button type="button" class="${v2ListMode === "cards" ? "on" : ""}" aria-pressed="${v2ListMode === "cards"}" aria-label="แบบการ์ด" onclick="v2SetListMode('cards')">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="6" rx="1.8"/><rect x="4" y="13.5" width="16" height="6" rx="1.8"/></svg></button>
+        </div>
+      </div>
+      <section class="v2-list ${v2ListMode === "rows" ? "v2-rows" : ""}" id="v2CompanyList">
         ${shown.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่มีงานในงวดนี้</p>`}
       </section>
       <button class="v2-link" onclick="setActive('search');renderModule('search')">ค้นหางานทุกเดือน (ตัวกรองละเอียด) →</button>
