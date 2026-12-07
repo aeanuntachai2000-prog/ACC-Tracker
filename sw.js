@@ -6,7 +6,7 @@
    เปลี่ยน CACHE_VERSION ทุกครั้งที่อัปเดตไฟล์ เพื่อล้าง cache เก่า
    ========================================================= */
 
-const CACHE_VERSION = "acc-tracker-v23";
+const CACHE_VERSION = "acc-tracker-v24";
 
 const APP_SHELL = [
   "./",
@@ -53,7 +53,8 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(request)
+    // no-cache: ถามเซิร์ฟเวอร์ทุกครั้งว่าไฟล์เปลี่ยนไหม (ไม่ใช้ cache ของเบราว์เซอร์ที่ค้างได้ ~10 นาทีหลัง merge)
+    fetch(request, { cache: "no-cache" })
       .then(response => {
         if (response.ok) {
           const copy = response.clone();
