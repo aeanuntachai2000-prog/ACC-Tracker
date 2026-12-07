@@ -1923,3 +1923,5 @@ html[data-theme="gold"] .v2-days.late{background:#3b2d2c;color:#dc9289}
   html[data-theme="gold"] nav.mobile-nav .mobile-nav-item.active,html[data-theme="gold"] nav.mobile-nav .mobile-nav-item.active .nav-icon,
   html[data-theme="gold"] nav.mobile-nav .mobile-nav-item.lit,html[data-theme="gold"] nav.mobile-nav .mobile-nav-item.lit .nav-icon{color:var(--gold-light)}
 }
+/* ธีมทอง: หัวข้อส่วนในหน้าหลัก/หน้าบริษัทใช้ระยะกระชับเท่าธีมอื่น (เดิมเว้นมากเกินจนหน้าหลักล้นจอ) */
+html[data-theme="gold"] .v2-home .v2-h,html[data-theme="gold"] .v2-ctasks .v2-h{margin:4px 6px -1px;line-height:1.5}
