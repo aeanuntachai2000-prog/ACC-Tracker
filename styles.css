@@ -1984,3 +1984,27 @@ html[data-theme="gold"] .v2-taxp .v2-h{margin:6px 6px -1px;line-height:1.5}
 .v2-due-card:not(.open) .v2-due-companies{display:none}
 .v2-due-card:not(.open){padding-bottom:12px}
 .v2-due-body+.v2-due-chev{margin-left:auto}
+
+/* หน้าเมนูเพิ่มเติม (บริษัท / ซิงก์): ใช้รูปแบบเดียวกับหน้าหลัก */
+.v2-more{gap:8px;margin-top:-6px}
+.v2-more .v2-company-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:0 2px}
+.v2-more .v2-company-head h1{font-size:20px;line-height:1.25}
+.v2-more .v2-company-head .v2-muted{font-size:11px}
+.v2-more .v2-h{margin:6px 4px -1px;font-size:12px}
+html[data-theme="gold"] .v2-more .v2-h{margin:6px 6px -1px;line-height:1.5}
+html .v2-rows.v2-plain .v2-company,html[data-theme] .v2-rows.v2-plain .v2-company{padding:12px 0!important}
+html .v2-rows.v2-plain .v2-company+.v2-company,html[data-theme] .v2-rows.v2-plain .v2-company+.v2-company{border-top:1px solid rgba(255,255,255,.07)!important}
+html[data-theme="silver"] .v2-rows.v2-plain .v2-company+.v2-company{border-top-color:#2A2A2E!important}
+html[data-theme="gold"] .v2-rows.v2-plain .v2-company+.v2-company{border-top-color:#303639!important}
+.v2-rows.v2-plain .v2-c-meta{color:var(--muted);font-variant-numeric:tabular-nums}
+.v2-info{display:grid;gap:0;padding:4px 14px}
+.v2-info-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;font-size:13px}
+.v2-info-row+.v2-info-row{border-top:1px solid rgba(255,255,255,.07)}
+.v2-info-row span{color:var(--muted);flex:none}
+.v2-info-row strong{font-weight:500;text-align:right;min-width:0}
+.v2-info p{margin:0;padding:9px 0;font-size:13px;line-height:1.55;color:#c9ccca}
+.v2-info p+p{border-top:1px solid rgba(255,255,255,.07)}
+html[data-theme="silver"] .v2-info p{color:#C7C7CC}
+.v2-more-btn{height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--gold-light);font-size:14px;font-weight:600;margin-top:4px}
+html[data-theme="silver"] .v2-more-btn{background:#17171A;border-color:#2A2A2E;color:#F5F5F7}
+html[data-theme="gold"] .v2-more-btn{background:#202426;border-color:#3b4144}
