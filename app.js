@@ -3869,6 +3869,7 @@ function renderOverview() {
     <div class="v2 v2-home">
       ${v2MonthSwitcher()}
 
+      <h2 class="v2-h v2-h-first">ภาพรวม</h2>
       <section class="v2-hero v2-hero-ring ${all.required && all.left === 0 ? "full" : ""}">
         <div class="v2-ring big">
           <canvas data-ring="big" data-pct="${all.pct}"></canvas>
