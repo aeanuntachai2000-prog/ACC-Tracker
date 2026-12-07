@@ -3249,9 +3249,9 @@ if (
 }
 
 
-/* 19b. THEME (อวกาศ / ขาวเงิน) — จำไว้ในเครื่อง สลับแล้วโหลดหน้าใหม่ให้ทุกส่วนเปลี่ยนพร้อมกัน */
+/* 19b. THEME (อวกาศ / ขาวเงิน / ทอง) — จำไว้ในเครื่อง สลับแล้วโหลดหน้าใหม่ให้ทุกส่วนเปลี่ยนพร้อมกัน */
 (function setupThemeSwitch() {
-  const current = document.documentElement.getAttribute("data-theme") === "silver" ? "silver" : "space";
+  const current = document.documentElement.getAttribute("data-theme") || "space";
   document.querySelectorAll("[data-theme-opt]").forEach(btn => {
     btn.classList.toggle("on", btn.dataset.themeOpt === current);
     btn.setAttribute("aria-pressed", btn.dataset.themeOpt === current ? "true" : "false");
@@ -3796,14 +3796,20 @@ const V2_RING_SILVER = {
   mini: [[0, "#3A3A3F"], [.55, "#AEAEB2"], [.9, "#F5F5F7"], [1, "#F5F5F7"]],
   solid: "110,139,255",
 };
-const v2IsSilver = () => document.documentElement.getAttribute("data-theme") === "silver";
+const V2_RING_GOLD = {
+  big: [[0, "#5A4520"], [.45, "#A98340"], [.86, "#D4AE5E"], [1, "#D4AE5E"]],
+  mini: [[0, "#5A4520"], [.55, "#A98340"], [.9, "#D4AE5E"], [1, "#D4AE5E"]],
+  solid: "212,174,94",
+};
+const V2_RING_THEMES = { silver: V2_RING_SILVER, gold: V2_RING_GOLD };
 function v2PaintRings(root, e, solidA) {
-  if (v2IsSilver()) {
-    V2_RING.solid = V2_RING_SILVER.solid;
+  const themed = V2_RING_THEMES[document.documentElement.getAttribute("data-theme")];
+  if (themed) {
+    V2_RING.solid = themed.solid;
     root.querySelectorAll("canvas[data-ring]").forEach(cv => {
       const pct = Math.max(0, Math.min(100, Number(cv.dataset.pct) || 0));
       const big = cv.dataset.ring === "big";
-      v2DrawRing(cv, pct / 100 * e, big ? V2_RING.big.th : V2_RING.mini.th, big ? V2_RING_SILVER.big : V2_RING_SILVER.mini, solidA);
+      v2DrawRing(cv, pct / 100 * e, big ? V2_RING.big.th : V2_RING.mini.th, big ? themed.big : themed.mini, solidA);
     });
     return;
   }
