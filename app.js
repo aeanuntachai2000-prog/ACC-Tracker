@@ -29,7 +29,7 @@ const pageMeta = {
   companies: ["บริษัท", "ข้อมูลบริษัททั้งหมด", "▤"],
   tasks: ["งาน", "งานแยกตามบริษัท", "☷"],
   search: ["ค้นหา", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
-  import: ["Sync", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
+  import: ["ซิงก์", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
   calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"]
 };
 
@@ -2593,6 +2593,7 @@ function renderModule(page) {
 
 /* 11c. SYNC INFO PAGE (แทนหน้า Excel Import เดิม) */
 function renderSyncInfoPage() {
+  currentPage = "import";
   const latest = tasks
     .map(t => t.last_modified_at)
     .filter(Boolean)
@@ -2603,26 +2604,23 @@ function renderSyncInfoPage() {
     : "-";
 
   pageContent.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <div class="eyebrow">ACC TRACKER / SYNC</div>
-        <h1>Google Sheet Sync</h1>
-        <p>ข้อมูลงานซิงก์กับ Google Sheet "AE ACCOUNTING WORK TRACKER" อัตโนมัติทุก 10 นาที</p>
+    <div class="v2 v2-more">
+      <div class="v2-company-head">
+        <h1>ซิงก์กับ Google Sheet</h1>
+        <span class="v2-muted">อัตโนมัติทุก 10 นาที</span>
       </div>
-    </div>
-
-    <div class="module-view">
-      <div class="module-empty">
-        <div class="empty-icon">⇄</div>
-        <strong>แก้ได้ทั้งสองที่</strong>
-        <p>
-          เปลี่ยนสถานะในแอปนี้ → ชีตอัปเดตในรอบ sync ถัดไป<br>
-          แก้ในชีต → แอปเห็นหลัง sync (หรือกดเมนู ⚔️ SYSTEM → 🔄 Sync กับแอปตอนนี้)<br>
-          ถ้าแก้งานเดียวกันทั้งสองที่ ระบบใช้ค่าที่แก้ล่าสุด
-        </p>
-        <p class="muted small">ข้อมูลล่าสุดในแอป: ${escapeHTML(latestText)} · งานทั้งหมด ${formatNumber(tasks.length)} รายการ</p>
-        <button class="filter-chip" onclick="location.reload()">โหลดข้อมูลใหม่</button>
-      </div>
+      <section class="v2-card v2-info">
+        <div class="v2-info-row"><span>ข้อมูลล่าสุดในแอป</span><strong>${escapeHTML(latestText)}</strong></div>
+        <div class="v2-info-row"><span>งานทั้งหมด</span><strong>${formatNumber(tasks.length)} รายการ</strong></div>
+        <div class="v2-info-row"><span>ชีต</span><strong class="v2-ellipsis">AE ACCOUNTING WORK TRACKER</strong></div>
+      </section>
+      <h2 class="v2-h">แก้ได้ทั้งสองที่</h2>
+      <section class="v2-card v2-info">
+        <p>เปลี่ยนสถานะในแอป → ชีตอัปเดตในรอบซิงก์ถัดไป</p>
+        <p>แก้ในชีต → แอปเห็นหลังซิงก์ หรือกดเมนู ⚔️ SYSTEM → 🔄 Sync กับแอปตอนนี้</p>
+        <p>ถ้าแก้งานเดียวกันทั้งสองที่ ระบบใช้ค่าที่แก้ล่าสุด</p>
+      </section>
+      <button class="v2-more-btn" onclick="location.reload()">โหลดข้อมูลใหม่</button>
     </div>
   `;
 
@@ -2632,36 +2630,25 @@ function renderSyncInfoPage() {
 
 /* 12. COMPANIES PAGE */
 
+let v2CompaniesQuery = "";
+
 function renderCompaniesPage() {
+  currentPage = "companies";
+  v2Here = { label: "บริษัท", restore: () => { setActive("companies"); renderCompaniesPage(); } };
   pageContent.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <div class="eyebrow">ACC TRACKER / WORKSPACE</div>
-        <h1>Companies</h1>
-        <p>บริษัททั้งหมด ${formatNumber(companies.length)} บริษัท</p>
+    <div class="v2 v2-more">
+      <div class="v2-company-head">
+        <h1>บริษัท</h1>
+        <span class="v2-muted">ทั้งหมด ${formatNumber(companies.length)} บริษัท</span>
       </div>
-    </div>
-
-    <div class="module-view">
-      <div class="module-toolbar">
-        <input
-          class="search-box"
-          type="search"
-          id="companySearch"
-          placeholder="ค้นหาชื่อบริษัทหรือรหัสบริษัท..."
-        >
-      </div>
-
+      <input class="v2-search" type="search" id="companySearch" placeholder="ค้นหาชื่อหรือรหัสบริษัท"
+        value="${escapeHTML(v2CompaniesQuery)}">
       <div id="companyTableContainer"></div>
-    </div>
-
-    <div class="footer-note">
-      ACC TRACKER <span>•</span> LIVE DATABASE
     </div>
   `;
 
   document.getElementById("companySearch")
-    .addEventListener("input", renderCompanyTable);
+    .addEventListener("input", e => { v2CompaniesQuery = e.target.value; renderCompanyTable(); });
 
   renderCompanyTable();
 
@@ -2669,58 +2656,32 @@ function renderCompaniesPage() {
 }
 
 function renderCompanyTable() {
-  const query = (
-    document.getElementById("companySearch")?.value || ""
-  ).toLowerCase();
-
-  const filtered = companies.filter(company => {
-    return (
-      getCompanyName(company).toLowerCase().includes(query) ||
-      String(getCompanyCode(company)).toLowerCase().includes(query)
-    );
-  });
+  const query = v2CompaniesQuery.trim().toLowerCase();
+  const filtered = companies.filter(company =>
+    getCompanyName(company).toLowerCase().includes(query) ||
+    String(getCompanyCode(company)).toLowerCase().includes(query)
+  );
 
   const container = document.getElementById("companyTableContainer");
-
   if (!container) return;
 
   if (!filtered.length) {
-    container.innerHTML = `
-      <div class="module-empty">ไม่พบข้อมูลบริษัท</div>
-    `;
+    container.innerHTML = `<p class="v2-empty">ไม่พบบริษัท</p>`;
     return;
   }
 
   container.innerHTML = `
-    <div style="overflow-x:auto">
-      <table style="width:100%;border-collapse:collapse;min-width:480px">
-        <thead>
-          <tr>
-            <th style="text-align:left;padding:14px">รหัสบริษัท</th>
-            <th style="text-align:left;padding:14px">ชื่อบริษัท</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          ${filtered.map(company => `
-            <tr style="border-top:1px solid rgba(255,255,255,.08)">
-              <td style="padding:14px">
-                ${escapeHTML(getCompanyCode(company))}
-              </td>
-
-              <td style="padding:14px">
-                ${escapeHTML(getCompanyName(company))}
-              </td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    </div>
-
-    <p class="muted small" style="padding:12px">
-      แสดง ${formatNumber(filtered.length)}
-      จาก ${formatNumber(companies.length)} บริษัท
-    </p>
+    <section class="v2-list v2-rows v2-plain">
+      ${filtered.map(company => `
+        <button class="v2-company" onclick="v2OpenCompany('${escapeHTML(company.company_id ?? getCompanyCode(company))}')">
+          <div class="v2-row">
+            <strong>${escapeHTML(getCompanyName(company))}</strong>
+            <span class="v2-c-meta">${escapeHTML(getCompanyCode(company))}</span>
+            <span class="v2-chev" aria-hidden="true">›</span>
+          </div>
+        </button>`).join("")}
+    </section>
+    ${query ? `<p class="v2-muted v2-center">แสดง ${formatNumber(filtered.length)} จาก ${formatNumber(companies.length)} บริษัท</p>` : ""}
   `;
 }
 
