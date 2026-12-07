@@ -1699,3 +1699,8 @@ html,body{background:#07080D}
 /* iOS (แอปที่เพิ่มลงหน้าโฮม): 100vh สูงกว่าพื้นที่จริงเท่าแถบสถานะ ทำให้หน้าที่พอดีจอยังเลื่อนขึ้นลงได้
    ใช้ 100dvh (ความสูงที่มองเห็นจริง) แทน */
 body,.app-shell,.main-area{min-height:100vh;min-height:100dvh}
+/* แถบล่าง: ไอคอนกับชื่อแท็บชิดกันขึ้น (เดิมกล่องตัวหนังสือมีที่ว่างบนเยอะจากความสูงบรรทัดของฟอนต์ไทย) */
+@media (max-width:700px){
+  nav.mobile-nav .mobile-nav-item{gap:0}
+  nav.mobile-nav .mobile-nav-item small{line-height:1.15;margin-top:1px}
+}
