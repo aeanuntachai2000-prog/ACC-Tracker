@@ -3844,6 +3844,25 @@ function v2PaintHome(animate) {
   })(t0);
 }
 
+/* หน้าหลัก: ถ้าเนื้อหาพอดีจอ ล็อกการเลื่อน (กัน iPhone เด้งขึ้นลง) — หน้าอื่น/จอเล็กเลื่อนได้ตามปกติ */
+function v2UpdateScrollLock() {
+  const root = document.documentElement;
+  root.classList.remove("v2-lock");
+  const home = currentPage === "overview" && pageContent && pageContent.querySelector(".v2-home");
+  if (!home || window.innerWidth > 700) return;
+  const nav = document.querySelector(".mobile-nav");
+  const limit = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+  const bottom = Math.max(...[...home.children].map(el => el.getBoundingClientRect().bottom + window.scrollY));
+  if (bottom <= limit + 2) { window.scrollTo(0, 0); root.classList.add("v2-lock"); }
+}
+(function () {
+  let raf = 0;
+  const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(v2UpdateScrollLock); };
+  window.addEventListener("resize", run);
+  window.addEventListener("orientationchange", run);
+  if (pageContent) new MutationObserver(run).observe(pageContent, { childList: true });
+})();
+
 function renderOverview() {
   currentPage = "overview";
   v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
@@ -3971,7 +3990,7 @@ function renderTaxPending(type) {
     </button>`;
 
   pageContent.innerHTML = `
-    <div class="v2">
+    <div class="v2 v2-taxp">
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
       <div class="v2-company-head">
         <h1>${escapeHTML(type)}</h1>

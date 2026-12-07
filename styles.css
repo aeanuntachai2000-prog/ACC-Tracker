@@ -1964,3 +1964,15 @@ html[data-theme="silver"] .v2-seg{background:#17171A;border-color:#2A2A2E}
 html[data-theme="silver"] .v2-seg button.on{background:#2C2C30;color:#F5F5F7}
 html[data-theme="gold"] .v2-seg{background:#202426;border-color:#3b4144}
 html[data-theme="gold"] .v2-seg button.on{background:linear-gradient(90deg,rgba(198,164,91,.22),rgba(198,164,91,.08));color:var(--gold-light)}
+
+/* หน้าหลักพอดีจอ: ล็อกการเลื่อน (คลาสใส่โดย v2UpdateScrollLock) */
+html.v2-lock,html.v2-lock body{height:100%;overflow:hidden;overscroll-behavior:none}
+/* หน้ารายการแบบภาษี: ส่วนบนกระชับเหมือนหน้าบริษัท */
+.v2-taxp{gap:6px;margin-top:-6px}
+.v2-taxp .v2-back{padding:2px 0;font-size:14px}
+.v2-taxp .v2-company-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.v2-taxp .v2-company-head h1{font-size:20px;line-height:1.25}
+.v2-taxp .v2-company-head .v2-muted{font-size:11px}
+.v2-taxp > .v2-bar{margin:2px 0 4px;height:6px}
+.v2-taxp .v2-h{margin:6px 4px -1px;font-size:12px}
+html[data-theme="gold"] .v2-taxp .v2-h{margin:6px 6px -1px;line-height:1.5}
