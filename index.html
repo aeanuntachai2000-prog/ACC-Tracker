@@ -5,6 +5,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#151719">
+  <script>
+    /* ธีมที่เลือกไว้ (อวกาศ / ขาวเงิน) — ใส่ก่อนหน้าแสดง จะได้ไม่กระพริบเป็นธีมเดิม */
+    (function () {
+      try {
+        var t = localStorage.getItem("acc-theme");
+        if (t === "silver") {
+          document.documentElement.setAttribute("data-theme", "silver");
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0E0E10");
+        }
+      } catch (e) {}
+    })();
+  </script>
   <meta name="description" content="ACC Tracker - Multi-company accounting work management">
   <title>ACC Tracker</title>
 
@@ -182,6 +194,14 @@
 
       </nav>
 
+
+      <div class="theme-switch" role="group" aria-label="ธีม">
+        <div class="workspace-label">ธีม</div>
+        <div class="theme-options">
+          <button type="button" class="theme-opt" data-theme-opt="space">อวกาศ</button>
+          <button type="button" class="theme-opt" data-theme-opt="silver">ขาวเงิน</button>
+        </div>
+      </div>
 
       <div class="sidebar-bottom">
 

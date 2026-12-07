@@ -3249,6 +3249,20 @@ if (
 }
 
 
+/* 19b. THEME (อวกาศ / ขาวเงิน) — จำไว้ในเครื่อง สลับแล้วโหลดหน้าใหม่ให้ทุกส่วนเปลี่ยนพร้อมกัน */
+(function setupThemeSwitch() {
+  const current = document.documentElement.getAttribute("data-theme") === "silver" ? "silver" : "space";
+  document.querySelectorAll("[data-theme-opt]").forEach(btn => {
+    btn.classList.toggle("on", btn.dataset.themeOpt === current);
+    btn.setAttribute("aria-pressed", btn.dataset.themeOpt === current ? "true" : "false");
+    btn.addEventListener("click", () => {
+      if (btn.dataset.themeOpt === current) return;
+      try { localStorage.setItem("acc-theme", btn.dataset.themeOpt); } catch (e) {}
+      location.reload();
+    });
+  });
+})();
+
 /* 20. START APPLICATION */
 
 async function startApplication() {
@@ -3777,7 +3791,23 @@ function v2DrawRing(cv, frac, th, stops, solidA) {
     g.beginPath(); g.arc(c, c, r, 0, 2 * Math.PI); g.stroke();
   }
 }
+const V2_RING_SILVER = {
+  big: [[0, "#3A3A3F"], [.45, "#8E8E93"], [.86, "#F5F5F7"], [1, "#F5F5F7"]],
+  mini: [[0, "#3A3A3F"], [.55, "#AEAEB2"], [.9, "#F5F5F7"], [1, "#F5F5F7"]],
+  solid: "110,139,255",
+};
+const v2IsSilver = () => document.documentElement.getAttribute("data-theme") === "silver";
 function v2PaintRings(root, e, solidA) {
+  if (v2IsSilver()) {
+    V2_RING.solid = V2_RING_SILVER.solid;
+    root.querySelectorAll("canvas[data-ring]").forEach(cv => {
+      const pct = Math.max(0, Math.min(100, Number(cv.dataset.pct) || 0));
+      const big = cv.dataset.ring === "big";
+      v2DrawRing(cv, pct / 100 * e, big ? V2_RING.big.th : V2_RING.mini.th, big ? V2_RING_SILVER.big : V2_RING_SILVER.mini, solidA);
+    });
+    return;
+  }
+  V2_RING.solid = "47,212,196";
   root.querySelectorAll("canvas[data-ring]").forEach(cv => {
     const pct = Math.max(0, Math.min(100, Number(cv.dataset.pct) || 0));
     if (cv.dataset.ring === "big") return v2DrawRing(cv, pct / 100 * e, V2_RING.big.th, V2_RING.big.stops, solidA);

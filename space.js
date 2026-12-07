@@ -1,6 +1,8 @@
 /* ACC-Tracker background: starfield with nebulae (same as Cashfull), parallax on page scroll, warp when a company finishes. */
 (function () {
   'use strict';
+  // ธีมขาวเงินไม่มีพื้นหลังอวกาศ: ไม่วาด ไม่กินแบต
+  if (document.documentElement.getAttribute('data-theme') === 'silver') return;
   const cv = document.getElementById('space'); if (!cv) return;
   const ctx = cv.getContext('2d');
   const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
