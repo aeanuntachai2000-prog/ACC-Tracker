@@ -1976,3 +1976,11 @@ html.v2-lock,html.v2-lock body{height:100%;overflow:hidden;overscroll-behavior:n
 .v2-taxp > .v2-bar{margin:2px 0 4px;height:6px}
 .v2-taxp .v2-h{margin:6px 4px -1px;font-size:12px}
 html[data-theme="gold"] .v2-taxp .v2-h{margin:6px 6px -1px;line-height:1.5}
+
+/* กำหนดส่ง: การ์ดย่อ/ขยาย */
+.v2-due-head{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.v2-due-chev{flex:none;margin-left:2px;font-size:20px;line-height:1;color:#858b8d;transition:transform .2s}
+.v2-due-card.open .v2-due-chev{transform:rotate(90deg)}
+.v2-due-card:not(.open) .v2-due-companies{display:none}
+.v2-due-card:not(.open){padding-bottom:12px}
+.v2-due-body+.v2-due-chev{margin-left:auto}

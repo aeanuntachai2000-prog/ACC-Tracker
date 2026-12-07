@@ -4171,6 +4171,17 @@ function v2DaysLeftText(date) {
   return { text: `เลยมา ${-days} วัน`, cls: "late" };
 }
 
+/* การ์ดกำหนดส่ง: เปิดอัตโนมัติเฉพาะวันที่ใกล้สุดที่ยังมีงานค้าง + วันที่เลยกำหนดแต่ยังค้าง
+   กดหัวการ์ดเพื่อเปิด/ปิดเองได้ (จำไว้จนกว่าจะปิดแอป) */
+const v2DueOverride = {};
+function v2DueToggle(key, el) {
+  const card = el.closest(".v2-due-card");
+  const open = !card.classList.contains("open");
+  card.classList.toggle("open", open);
+  el.setAttribute("aria-expanded", String(open));
+  v2DueOverride[key] = open;
+}
+
 function renderDueCalendar() {
   currentPage = "calendar";
   v2Here = { label: "กำหนดส่ง", restore: () => { setActive("calendar"); renderDueCalendar(); } };
@@ -4184,6 +4195,10 @@ function renderDueCalendar() {
     byDate.get(key).push(t);
   });
   const days = [...byDate.entries()].sort((a, b) => a[0] - b[0]);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const hasLeft = list => v2Stats(list).left > 0;
+  const nextDay = days.find(([time, list]) => time >= today.getTime() && hasLeft(list));
+  const autoOpen = (time, list) => (time < today.getTime() && hasLeft(list)) || (nextDay && nextDay[0] === time);
 
   const dayCard = ([time, list]) => {
     const date = new Date(time);
@@ -4194,15 +4209,18 @@ function renderDueCalendar() {
     );
     const types = [...new Set(list.map(t => t.task_type))]
       .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
+    const key = `${currentBuddhistYear}-${currentMonthIndex}-${time}`;
+    const open = key in v2DueOverride ? v2DueOverride[key] : autoOpen(time, list);
     return `
-      <section class="v2-card">
-        <div class="v2-due">
+      <section class="v2-card v2-due-card ${open ? "open" : ""}">
+        <div class="v2-due v2-due-head" role="button" tabindex="0" aria-expanded="${open}" onclick="v2DueToggle('${key}', this)">
           <div class="v2-due-date"><b>${date.getDate()}</b><span>${THAI_MONTHS_SHORT[date.getMonth()]}</span></div>
           <div class="v2-due-body">
             <strong>${s.left ? `ค้าง ${s.left} รายการ` : "ครบแล้ว ✓"}</strong>
             <span>${types.map(escapeHTML).join(" · ")}</span>
           </div>
           ${s.left ? `<span class="v2-days ${left.cls}">${left.text}</span>` : ""}
+          ${pendingByCompany.length ? `<span class="v2-due-chev" aria-hidden="true">›</span>` : ""}
         </div>
         ${v2Bar(s.pct)}
         ${pendingByCompany.length ? `
