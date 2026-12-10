@@ -2008,3 +2008,14 @@ html[data-theme="silver"] .v2-info p{color:#C7C7CC}
 .v2-more-btn{height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:var(--gold-light);font-size:14px;font-weight:600;margin-top:4px}
 html[data-theme="silver"] .v2-more-btn{background:#17171A;border-color:#2A2A2E;color:#F5F5F7}
 html[data-theme="gold"] .v2-more-btn{background:#202426;border-color:#3b4144}
+
+/* ปุ่มสถานะ: ตัวที่ไม่ได้เลือกจางลง ให้ตัวที่เลือกเด่น · "ไม่เกี่ยวข้อง" = เทาทึบ + การ์ดงานจาง */
+.v2-st{transition:opacity .15s}
+.v2-status-set:has(.v2-st.on) .v2-st:not(.on){opacity:.42}
+.v2-st.on.na{background:#3a4150;border-color:#8b95ab;color:#eef1f7;font-weight:600}
+html[data-theme="silver"] .v2-st.on.na{background:#3A3A3E!important;border-color:#8E8E93!important;color:#F5F5F7;font-weight:600}
+html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#8a9296!important;color:#f2f0e9;font-weight:600}
+.v2-task:has(.v2-st.na.on) .v2-row,
+.v2-task:has(.v2-st.na.on) .v2-task-note{opacity:.5}
+.v2-task:has(.v2-st.na.on) .v2-row strong{text-decoration:line-through;text-decoration-thickness:1px}
+.v2-task:has(.v2-st.na.on) .v2-st:not(.on){opacity:.28}
