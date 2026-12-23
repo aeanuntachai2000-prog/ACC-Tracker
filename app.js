@@ -3844,7 +3844,7 @@ function deskDateText(date) {
   return `${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}`;
 }
 
-/** การ์ดรายประเภทงาน: แสดงเฉพาะที่ต้องทำในงวดนี้ ที่เหลือสรุปไว้บรรทัดล่าง */
+/** การ์ดรายประเภทงาน: ที่ยังค้างอยู่บน (ค้างมากก่อน) ที่ครบแล้วเหลือบรรทัดเดียว */
 function deskTypePanel(title, list, isTax) {
   const rows = taskTypes
     .filter(t => t.is_active !== false && DESK_TAX_GROUPS.includes(t.group_name) === isTax)
@@ -3852,32 +3852,56 @@ function deskTypePanel(title, list, isTax) {
       const items = list.filter(x => x.task_type === t.name);
       return { type: t.name, items, s: v2Stats(items) };
     });
-  const active = rows.filter(r => r.s.required);
+  const open = rows.filter(r => r.s.left).sort((a, b) => b.s.left - a.s.left);
+  const done = rows.filter(r => r.s.required && !r.s.left);
   const idle = rows.filter(r => !r.s.required).map(r => escapeHTML(r.type));
   const note = ({ s, items }) => {
-    if (!s.left) return "ครบแล้ว";
     const due = items.map(v2DueDate).filter(Boolean).sort((a, b) => a - b)[0];
     const parts = [];
-    if (s.todo) parts.push(`ยังไม่เริ่ม ${s.todo}`);
-    if (s.doing) parts.push(s.waitRecord === s.doing ? `รอบันทึก ${s.doing}` : `กำลังทำ ${s.doing}`);
-    if (due) parts.push(`ส่ง ${deskDateText(due)}`);
-    return parts.join(" · ");
+    if (s.todo) parts.push(`<span class="todo">ยังไม่เริ่ม ${s.todo}</span>`);
+    if (s.waitRecord) parts.push(`<span class="doing">รอบันทึก ${s.waitRecord}</span>`);
+    if (s.doing > s.waitRecord) parts.push(`<span class="doing">กำลังทำ ${s.doing - s.waitRecord}</span>`);
+    if (due) parts.push(`<em>ส่ง ${deskDateText(due)}</em>`);
+    return parts.join("");
   };
   return `
     <section class="dk-card dk-types">
-      <h2>${escapeHTML(title)}</h2>
+      <h2>${escapeHTML(title)} <span>${open.length ? `ยังไม่ครบ ${open.length} จาก ${open.length + done.length}` : done.length ? "ครบทุกรายการ" : ""}</span></h2>
       <div class="dk-rows">
-        ${active.map(r => `
-          <button type="button" class="dk-row ${r.s.left ? "" : "ok"}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+        ${open.map(r => `
+          <button type="button" class="dk-row" onclick="v2OpenTax('${escapeHTML(r.type)}')">
             <strong>${escapeHTML(r.type)}</strong>
-            <span class="dk-note">${note(r)}</span>
-            <span class="dk-count">${r.s.done}/${r.s.required}</span>
-            <b>${r.s.pct}%</b>
+            <span class="dk-count">เสร็จ ${r.s.done} จาก ${r.s.required}</span>
             ${deskBar(r.s)}
-          </button>`).join("") || `<p class="dk-empty">งวดนี้ไม่มีงาน</p>`}
+            <span class="dk-notes">${note(r)}</span>
+          </button>`).join("")}
+        ${done.map(r => `
+          <button type="button" class="dk-okrow" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+            <i aria-hidden="true">✓</i><strong>${escapeHTML(r.type)}</strong><span class="dk-count">ครบ ${r.s.required}</span>
+          </button>`).join("")}
+        ${open.length || done.length ? "" : `<p class="dk-empty">งวดนี้ไม่มีงาน</p>`}
       </div>
       ${idle.length ? `<p class="dk-foot">งวดนี้ไม่มี ${idle.join(" · ")}</p>` : ""}
     </section>`;
+}
+
+/** ประโยคสรุปใต้ชื่อหน้า: กำหนดส่งที่ใกล้สุดที่ยังค้าง + ประเภทงานที่ค้างมากที่สุด */
+function deskFocus(list) {
+  const isOpen = t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status));
+  const open = list.filter(isOpen);
+  if (!open.length) return "ปิดงานครบทุกบริษัทแล้ว";
+  const parts = [];
+  const dated = open.map(t => ({ t, d: v2DueDate(t) })).filter(x => x.d).sort((a, b) => a.d - b.d);
+  if (dated.length) {
+    const first = dated.filter(x => x.d.getTime() === dated[0].d.getTime());
+    const types = [...new Set(first.map(x => x.t.task_type))];
+    parts.push(`<b>${types.map(escapeHTML).join(", ")}</b> ค้าง ${first.length} รายการ กำหนดส่ง ${deskDateText(dated[0].d)} (${v2DaysLeftText(dated[0].d).text})`);
+  }
+  const byType = new Map();
+  open.filter(t => !v2DueDate(t)).forEach(t => byType.set(t.task_type, (byType.get(t.task_type) || 0) + 1));
+  const top = [...byType.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (top) parts.push(`<b>${escapeHTML(top[0])}</b> ค้างมากที่สุด ${top[1]} บริษัท`);
+  return parts.join('<span class="sep"></span>');
 }
 
 /** กำหนดส่งของงวด: ที่ยังค้างมาก่อน สูงสุด 3 วัน แล้วเรียงตามวันที่ */
@@ -3930,7 +3954,7 @@ function deskPendingPanel(comps) {
             <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
             <span class="dk-count">ค้าง ${c.stats.left}</span>
             <span class="dk-tasks">${c.open.map(t =>
-              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
+              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}">${escapeHTML(t.task_type)} <small>${escapeHTML(t.status)}</small></span>`).join("")}</span>
           </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
       </div>
     </section>`;
@@ -3955,6 +3979,8 @@ function renderDeskOverview() {
         <h1>ภาพรวมงานบัญชีและภาษี</h1>
         <p>งวด${THAI_MONTHS[tax.month - 1]} ${tax.year}</p>
       </header>
+
+      <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
 
       <section class="dk-card dk-summary">
         <div class="dk-hero"><b>${all.pct}<small>%</small></b><span>เสร็จ ${formatNumber(all.done)} จาก ${formatNumber(all.required)} งาน</span></div>
