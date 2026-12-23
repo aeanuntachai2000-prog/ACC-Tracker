@@ -3843,6 +3843,22 @@ function deskBar(s) {
     DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
+/** วงแหวนสัดส่วนสถานะ: ไล่สีเดียวกับหลอด เว้นช่องเล็ก ๆ ระหว่างช่วง */
+function deskRing(s) {
+  const parts = DESK_LEVELS.filter(([cls]) => s[cls]);
+  const gap = parts.length > 1 ? .6 : 0;
+  // ช่วงที่มีงานเดียวต้องยังมองเห็น จึงมีความกว้างขั้นต่ำ
+  const share = cls => Math.max(s[cls] / s.required, .02);
+  const sum = parts.reduce((n, [cls]) => n + share(cls), 0);
+  let at = 0;
+  const stops = parts.map(([cls]) => {
+    const from = at;
+    at += share(cls) / sum * 100;
+    return `var(--dk-${cls}) ${from}% ${at - gap}%,transparent ${at - gap}% ${at}%`;
+  });
+  return `conic-gradient(${stops.join(",") || "var(--dk-line) 0 100%"})`;
+}
+
 function deskDateText(date) {
   return `${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}`;
 }
@@ -3985,7 +4001,7 @@ function renderDeskOverview() {
       <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
 
       <section class="dk-card dk-summary">
-        <div class="dk-hero"><b>${all.pct}<small>%</small></b><span>เสร็จ ${formatNumber(all.done)} จาก ${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-hero${all.pct === 100 ? " full" : ""}" style="--ring:${deskRing(all)}"><b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)} งาน</span></div>
         <div class="dk-split">
           ${deskBar(all)}
           <ul>
