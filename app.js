@@ -3825,131 +3825,160 @@ function v2UpdateScrollLock() {
   if (pageContent) new MutationObserver(run).observe(pageContent, { childList: true });
 })();
 
-/* ---------- หน้าหลักบนเดสท็อป: หน้าตาเดียวกับแท็บ Dashboard ใน Google Sheet ---------- */
+/* ---------- หน้าหลักบนเดสท็อป: แดชบอร์ดเต็มจอ (ข้อมูลชุดเดียวกับแท็บ Dashboard ในชีต) ---------- */
 
 const V2_DESKTOP = window.matchMedia("(min-width:1180px)");
 V2_DESKTOP.addEventListener("change", () => { if (currentPage === "overview") renderOverview(); });
 
-/** 1 แถวต่อ 1 ประเภทงานที่เปิดใช้ (งวดนี้ไม่มีงาน = 0 และ —) เรียงตาม sort_order */
-function sheetTypeRows(list, isTax) {
-  return taskTypes
-    .filter(t => t.is_active !== false && ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"].includes(t.group_name) === isTax)
-    .map(t => ({ type: t.name, s: v2Stats(list.filter(x => x.task_type === t.name)) }));
+const DESK_TAX_GROUPS = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"];
+const DESK_LEVELS = [["done", "เสร็จแล้ว"], ["doing", "กำลังทำ"], ["todo", "ยังไม่เริ่ม"]];
+
+/** หลอดแบ่งช่วงตามสถานะ: เสร็จ / กำลังทำ / ยังไม่เริ่ม (ไม่นับที่ไม่เกี่ยวข้อง) */
+function deskBar(s) {
+  const text = DESK_LEVELS.map(([cls, label]) => `${label} ${s[cls]}`).join(" · ");
+  return `<span class="dk-bar" role="img" title="${text}" aria-label="${text}">${
+    DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
-function sheetTable(title, rows) {
-  const level = p => p >= 100 ? "full" : p >= 80 ? "high" : "low";
+function deskDateText(date) {
+  return `${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}`;
+}
+
+/** การ์ดรายประเภทงาน: แสดงเฉพาะที่ต้องทำในงวดนี้ ที่เหลือสรุปไว้บรรทัดล่าง */
+function deskTypePanel(title, list, isTax) {
+  const rows = taskTypes
+    .filter(t => t.is_active !== false && DESK_TAX_GROUPS.includes(t.group_name) === isTax)
+    .map(t => {
+      const items = list.filter(x => x.task_type === t.name);
+      return { type: t.name, items, s: v2Stats(items) };
+    });
+  const active = rows.filter(r => r.s.required);
+  const idle = rows.filter(r => !r.s.required).map(r => escapeHTML(r.type));
+  const note = ({ s, items }) => {
+    if (!s.left) return "ครบแล้ว";
+    const due = items.map(v2DueDate).filter(Boolean).sort((a, b) => a - b)[0];
+    const parts = [];
+    if (s.todo) parts.push(`ยังไม่เริ่ม ${s.todo}`);
+    if (s.doing) parts.push(s.waitRecord === s.doing ? `รอบันทึก ${s.doing}` : `กำลังทำ ${s.doing}`);
+    if (due) parts.push(`ส่ง ${deskDateText(due)}`);
+    return parts.join(" · ");
+  };
   return `
-    <section class="sh-panel sh-table">
+    <section class="dk-card dk-types">
       <h2>${escapeHTML(title)}</h2>
-      <table>
-        <thead><tr><th>รายการ</th><th>เสร็จ</th><th>กำลังทำ</th><th>ยังไม่เริ่ม</th><th class="bar">ความคืบหน้า</th><th class="end">สำเร็จ</th></tr></thead>
-        <tbody>${rows.map(({ type, s }) => `
-          <tr class="${s.required ? level(s.pct) : "none"}" onclick="v2OpenTax('${escapeHTML(type)}')">
-            <td><button type="button">${escapeHTML(type)}</button></td>
-            <td class="done">${s.done}</td><td class="doing">${s.doing}</td><td class="todo">${s.todo}</td>
-            <td class="bar">${s.required ? `<i style="width:${s.pct}%"></i>` : ""}</td>
-            <td class="end">${s.required ? s.pct + "%" : "—"}</td>
-          </tr>`).join("")}
-        </tbody>
-      </table>
+      <div class="dk-rows">
+        ${active.map(r => `
+          <button type="button" class="dk-row ${r.s.left ? "" : "ok"}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+            <strong>${escapeHTML(r.type)}</strong>
+            <span class="dk-note">${note(r)}</span>
+            <span class="dk-count">${r.s.done}/${r.s.required}</span>
+            <b>${r.s.pct}%</b>
+            ${deskBar(r.s)}
+          </button>`).join("") || `<p class="dk-empty">งวดนี้ไม่มีงาน</p>`}
+      </div>
+      ${idle.length ? `<p class="dk-foot">งวดนี้ไม่มี ${idle.join(" · ")}</p>` : ""}
     </section>`;
 }
 
-/** โดนัทสัดส่วนสถานะ (รวมงานที่ไม่เกี่ยวข้อง เหมือนในชีต) */
-function sheetDonut(s) {
-  const parts = [["done", "เสร็จแล้ว", s.done], ["doing", "กำลังดำเนินการ", s.doing], ["todo", "ยังไม่เริ่ม", s.todo], ["na", "ไม่เกี่ยวข้อง", s.na]];
-  const pct = n => s.total ? n / s.total * 100 : 0;
-  let start = 0;
-  const arcs = parts.map(([cls, , n]) => {
-    const arc = `<circle class="${cls}" cx="50" cy="50" r="38" pathLength="100" stroke-dasharray="${pct(n)} 100" stroke-dashoffset="${-start}"/>`;
-    start += pct(n);
-    return n ? arc : "";
-  }).join("");
-  return `
-    <div class="sh-donut">
-      <svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${arcs}</g></svg>
-      <ul>${parts.map(([cls, label, n]) => `<li class="${cls}"><span>${label}</span><b>${pct(n).toFixed(1)}%</b></li>`).join("")}</ul>
-    </div>`;
-}
-
-/** วันกำหนดส่งที่ใกล้ที่สุดของงวดนี้ (ยังค้างก่อน) */
-function sheetDueRows(list) {
+/** กำหนดส่งของงวด: ที่ยังค้างมาก่อน สูงสุด 3 วัน แล้วเรียงตามวันที่ */
+function deskDuePanel(list) {
   const byDate = new Map();
   list.forEach(t => {
     const d = v2DueDate(t);
     if (d) byDate.set(d.getTime(), (byDate.get(d.getTime()) || []).concat(t));
   });
-  return [...byDate.entries()]
-    .map(([time, items]) => ({ date: new Date(time), s: v2Stats(items) }))
+  const days = [...byDate.entries()]
+    .map(([time, items]) => ({ date: new Date(time), items, s: v2Stats(items) }))
     .filter(x => x.s.required)
     .sort((a, b) => (!a.s.left - !b.s.left) || (a.date - b.date))
     .slice(0, 3)
     .sort((a, b) => a.date - b.date);
+  return `
+    <section class="dk-card dk-due">
+      <h2>กำหนดส่ง</h2>
+      <div class="dk-rows">
+        ${days.map(({ date, items, s }) => {
+          const left = v2DaysLeftText(date);
+          const types = [...new Set(items.filter(t => statusLevel(t.status) !== "ไม่เกี่ยวข้อง").map(t => t.task_type))]
+            .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
+          return `
+          <button type="button" class="dk-day" onclick="setActive('calendar');renderModule('calendar')">
+            <span class="dk-date"><b>${date.getDate()}</b>${THAI_MONTHS_SHORT[date.getMonth()]}</span>
+            <span class="dk-day-body"><strong>${s.left ? `ค้าง ${s.left} รายการ` : "ส่งครบแล้ว"}</strong><span class="v2-ellipsis">${types.map(escapeHTML).join(" · ")}</span></span>
+            <span class="dk-tag ${s.left ? left.cls : "ok"}">${s.left ? left.text : "✓ ครบ"}</span>
+          </button>`;
+        }).join("") || `<p class="dk-empty">งวดนี้ไม่มีแบบที่ต้องยื่น</p>`}
+      </div>
+    </section>`;
 }
 
-function renderSheetOverview() {
+/** บริษัทที่ยังมีงานค้าง: กำหนดส่งใกล้สุดก่อน แล้วตามจำนวนที่ค้าง */
+function deskPendingPanel(comps) {
+  const rows = comps.filter(c => c.stats.left).map(c => {
+    const open = c.list
+      .filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
+      .sort((a, b) => taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type));
+    const due = Math.min(...open.map(t => v2DueDate(t)?.getTime() ?? Infinity));
+    return { ...c, open, due };
+  }).sort((a, b) => (a.due === b.due ? 0 : a.due - b.due) || (b.stats.left - a.stats.left) || a.cid.localeCompare(b.cid));
+  return `
+    <section class="dk-card dk-pending">
+      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span></h2>
+      <div class="dk-rows">
+        ${rows.map(c => `
+          <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
+            <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
+            <span class="dk-count">ค้าง ${c.stats.left}</span>
+            <span class="dk-tasks">${c.open.map(t =>
+              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
+          </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
+      </div>
+    </section>`;
+}
+
+function renderDeskOverview() {
   v2RenderTopbarPeriod(true);
   const list = v2PeriodTasks();
   const all = v2Stats(list);
+  const comps = v2CompaniesInMonth(list);
+  const finished = comps.filter(c => c.stats.left === 0).length;
   // รับเอกสารครบ = ไม่มีเอกสารที่ "ยังไม่ได้รับ" (รับแล้วรอบันทึกนับว่ารับแล้ว เหมือนในชีต)
   const docs = list.filter(t => taskGroupOf(t.task_type) === "รับเอกสาร");
   const waiting = new Set(docs.filter(t => statusLevel(t.status) === "ยังไม่เริ่ม").map(t => String(t.company_id)));
-  const docsIn = new Set(docs.map(t => String(t.company_id)).filter(id => !waiting.has(id))).size;
+  const docCompanies = new Set(docs.map(t => String(t.company_id)));
+  const docsIn = [...docCompanies].filter(id => !waiting.has(id)).length;
   const tax = getTaxMonth();
-  const due = sheetDueRows(list);
-  const kpi = (en, value, th, cls = "") =>
-    `<div class="sh-panel sh-kpi ${cls}"><small>${en}</small><b>${formatNumber(value)}</b><span>${th}</span></div>`;
 
   pageContent.innerHTML = `
-    <div class="sheet-home">
-      <header class="sh-head">
-        <div><small>ACCOUNTING WORK TRACKER</small><h1>ภาพรวมงานบัญชีและภาษี</h1><small>Monthly operations overview</small></div>
-        <div class="sh-period"><span>งวด <b>${tax.month} / ${tax.year}</b></span></div>
+    <div class="desk">
+      <header class="dk-head">
+        <h1>ภาพรวมงานบัญชีและภาษี</h1>
+        <p>งวด${THAI_MONTHS[tax.month - 1]} ${tax.year}</p>
       </header>
 
-      <div class="sh-kpis">
-        ${kpi("COMPANIES", companies.length, "บริษัททั้งหมด")}
-        ${kpi("DOCS IN", docsIn, "บริษัทที่รับเอกสารครบ")}
-        ${kpi("CLEARED", all.done, "งานเสร็จแล้ว", "done")}
-        ${kpi("ACTIVE", all.doing, "กำลังดำเนินการ", "doing")}
-        ${kpi("PENDING", all.todo, "ยังไม่เริ่ม", "todo")}
-        ${kpi("N/A", all.na, "ไม่เกี่ยวข้อง", "na")}
-      </div>
-
-      <div class="sh-mid">
-        <section class="sh-panel sh-progress">
-          <h2>ความคืบหน้ารวม</h2>
-          <strong>${all.pct}%</strong>
-          <div class="sh-rate">
-            <small>อัตรางานเสร็จ</small>
-            <div class="sh-track"><i style="width:${all.pct}%"></i></div>
-            <small>เสร็จ ${formatNumber(all.done)} / ${formatNumber(all.required)} งานที่เกี่ยวข้อง</small>
-          </div>
-          <div class="sh-due">
-            <h3>กำหนดส่ง</h3>
-            ${due.map(({ date, s }) => {
-              const left = v2DaysLeftText(date);
-              return `<p><span>${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}</span>
-                <b class="${s.left ? left.cls : "ok"}">${s.left ? `ค้าง ${s.left} · ${left.text}` : "ครบแล้ว"}</b></p>`;
-            }).join("") || "<p><span>ไม่มีแบบที่ต้องยื่น</span></p>"}
-          </div>
-        </section>
-        <section class="sh-panel sh-ratio"><h2>สัดส่วนสถานะ</h2>${sheetDonut(all)}</section>
-        <p class="sh-panel sh-strip">งานคงค้าง ${formatNumber(all.todo)} รายการ · กำลังทำ ${formatNumber(all.doing - all.waitRecord)} รายการ · รอบันทึก ${formatNumber(all.waitRecord)} รายการ</p>
-      </div>
-
-      <div class="sh-tables">
-        ${sheetTable("สถานะการยื่นภาษี", sheetTypeRows(list, true))}
-        ${sheetTable("งานสำนักงาน", sheetTypeRows(list, false))}
-      </div>
+      <section class="dk-card dk-summary">
+        <div class="dk-hero"><b>${all.pct}<small>%</small></b><span>เสร็จ ${formatNumber(all.done)} จาก ${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-split">
+          ${deskBar(all)}
+          <ul>
+            ${DESK_LEVELS.map(([cls, label]) => `<li class="${cls}"><span>${label}</span><b>${formatNumber(all[cls])}</b>${
+              cls === "doing" && all.waitRecord ? `<small>รอบันทึก ${formatNumber(all.waitRecord)}</small>` : ""}</li>`).join("")}
+            <li class="fact"><span>บริษัทปิดงานครบ</span><b>${finished}<small>/${comps.length}</small></b></li>
+            <li class="fact"><span>บริษัทรับเอกสารครบ</span><b>${docsIn}<small>/${docCompanies.size}</small></b></li>
+          </ul>
+        </div>
+      </section>
+      ${deskDuePanel(list)}
+      ${deskTypePanel("แบบภาษี", list, true)}
+      ${deskTypePanel("งานเอกสาร", list, false)}
+      ${deskPendingPanel(comps)}
     </div>`;
 }
 
 function renderOverview() {
   currentPage = "overview";
   v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
-  if (V2_DESKTOP.matches) { renderSheetOverview(); return; }
+  if (V2_DESKTOP.matches) { renderDeskOverview(); return; }
   const monthTasks = v2PeriodTasks();
   const all = v2Stats(monthTasks);
   const comps = v2CompaniesInMonth(monthTasks);
