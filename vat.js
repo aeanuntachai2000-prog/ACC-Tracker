@@ -42,11 +42,11 @@ label.f{display:grid;gap:3px;font-size:14px;color:var(--mut)}label.f>*{color:var
 button,.btn,select,input:not([type=checkbox]):not([type=file]){border-radius:9px;background:var(--fld)}button:hover{background:var(--hov)}
 button.pri{background:var(--gold);border-color:var(--gold);color:#15171a}button.lnk,button.lnk:hover{background:none;color:var(--gold)}input[type=checkbox]{accent-color:var(--gold)}:focus-visible{outline-color:var(--gold)}
 #hero{margin:0 var(--pad);border-radius:12px;overflow:hidden;background:var(--card);border:1px solid var(--line)}#verdict{padding:24px}#verdict.none{background:#3d4553}#verdict b{font-size:clamp(32px,3.6vw,46px)}#bars{padding:18px 16px 12px}
-#bars button,#bars button:hover{background:none}#bars button:hover{background:var(--soft)}#bars button[aria-pressed=true]{background:rgba(226,201,135,.12);box-shadow:0 0 0 2px var(--gold)}#bars{--red:#e0616b;--blue:#4b93d8}
-#drop{border-color:rgba(226,201,135,.6);border-radius:12px;background:var(--card)}#drop.on{border-color:var(--gold)}#drop strong{font-size:17px}
+#bars button,#bars button:hover{background:none}#bars button:hover{background:var(--soft)}#bars button[aria-pressed=true]{background:var(--pick);box-shadow:0 0 0 2px var(--gold)}#bars{--red:#e0616b;--blue:#4b93d8}
+#drop{border-color:var(--dash);border-radius:12px;background:var(--card)}#drop.on{border-color:var(--gold)}#drop strong{font-size:17px}
 .card,main.band>#view{background:var(--card);border:1px solid var(--line);border-radius:12px}#view{padding:18px 20px;margin-top:14px}.card{border-radius:12px}
 #tabs{border-bottom:0;gap:6px}#tabs button{border:1px solid var(--line);border-radius:9px;background:var(--card)}#tabs button[aria-selected=true]{background:#f3f1ea;border-color:#f3f1ea;color:#15171a}
-#rc th.l{background:var(--fld)}tr.tot td{border-top-color:var(--gold);color:#f6e3b0}dialog{background:var(--dlg)}#toast{background:#f3f1ea;color:#15171a}
+#rc th.l{background:var(--fld)}tr.tot td{border-top-color:var(--gold);color:var(--sum)}dialog{background:var(--dlg)}#toast{background:#f3f1ea;color:#15171a}
 @media(max-width:760px){#who{grid-template-columns:1fr 1fr}#who label:first-child{grid-column:1/-1}#who label:nth-child(2){grid-column:1/-1}#setc{grid-column:1/-1;justify-self:stretch}#verdict{padding:20px}#bars .m{font-size:11px}#bars{padding-inline:10px}}
 /* ตัวอักษร: ฟอนต์เดียว 4 ขนาด ข้อมูลน้ำหนักปกติ เน้นด้วยสีแทนความหนา */
 #pg,dialog,#toast{font:400 14px/1.55 "IBM Plex Sans Thai",Tahoma,sans-serif}

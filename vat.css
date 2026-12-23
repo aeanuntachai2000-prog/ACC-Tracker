@@ -1,4 +1,4 @@
 /* หน้า "ภาษีมูลค่าเพิ่ม": กำหนดเฉพาะสีตามธีมให้กล่องของหน้านี้ ส่วนหน้าตาอยู่ใน vat.js */
-#vatHost{color-scheme:dark;--ink:var(--text);--mut:#b4bac2;--line:rgba(255,255,255,.14);--soft:rgba(255,255,255,.06);--red:#ff8f86;--blue:#7fb8f0;--redf:#a8292b;--bluef:#1c5c9c;--warn:#f0b35a;--gold:#e2c987;--card:rgba(15,18,26,.62);--fld:#161c29;--hov:#222a3a;--dlg:#181c22}
-html[data-theme="silver"] #vatHost{--mut:#AEAEB2;--line:#2A2A2E;--soft:#1F1F23;--gold:#F5F5F7;--card:#17171A;--fld:#1b1b1f;--hov:#26262b;--dlg:#17171A}
+#vatHost{color-scheme:dark;--ink:var(--text);--mut:#b4bac2;--line:rgba(255,255,255,.14);--soft:rgba(255,255,255,.06);--red:#ff8f86;--blue:#7fb8f0;--redf:#a8292b;--bluef:#1c5c9c;--warn:#f0b35a;--gold:#e2c987;--card:rgba(15,18,26,.62);--fld:#161c29;--hov:#222a3a;--dlg:#181c22;--pick:rgba(226,201,135,.12);--dash:rgba(226,201,135,.6);--sum:#f6e3b0}
+html[data-theme="silver"] #vatHost{--mut:#AEAEB2;--line:#2A2A2E;--soft:#1F1F23;--gold:#F5F5F7;--card:#17171A;--fld:#1b1b1f;--hov:#26262b;--dlg:#17171A;--pick:rgba(255,255,255,.1);--dash:#6b6b72;--sum:#F5F5F7}
 html[data-theme="gold"] #vatHost{--mut:#aeb2b0;--line:#343a3d;--soft:#2a2f32;--card:#202426;--fld:#1b1f21;--hov:#2a2f32;--dlg:#202426}
