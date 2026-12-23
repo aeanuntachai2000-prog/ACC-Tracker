@@ -3727,7 +3727,6 @@ function v2Mix(stops, t) {
 }
 function v2DrawRing(cv, frac, th, stops, solidA) {
   const S = cv.clientWidth; if (!S) return;
-  th = Math.max(th, th * S / (cv.dataset.ring === "big" ? 128 : 58));   // วงใหญ่ขึ้นบนเดสท็อป เส้นหนาตามสัดส่วน
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(S * dpr)) cv.width = cv.height = Math.round(S * dpr);
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
@@ -3823,13 +3822,134 @@ function v2UpdateScrollLock() {
   const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(v2UpdateScrollLock); };
   window.addEventListener("resize", run);
   window.addEventListener("orientationchange", run);
-  window.addEventListener("resize", () => v2PaintHome(false));   // ขนาดวงแหวนต่างกันระหว่างจอเล็ก/เดสท็อป
   if (pageContent) new MutationObserver(run).observe(pageContent, { childList: true });
 })();
+
+/* ---------- หน้าหลักบนเดสท็อป: หน้าตาเดียวกับแท็บ Dashboard ใน Google Sheet ---------- */
+
+const V2_DESKTOP = window.matchMedia("(min-width:1180px)");
+V2_DESKTOP.addEventListener("change", () => { if (currentPage === "overview") renderOverview(); });
+
+/** 1 แถวต่อ 1 ประเภทงานที่เปิดใช้ (งวดนี้ไม่มีงาน = 0 และ —) เรียงตาม sort_order */
+function sheetTypeRows(list, isTax) {
+  return taskTypes
+    .filter(t => t.is_active !== false && ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"].includes(t.group_name) === isTax)
+    .map(t => ({ type: t.name, s: v2Stats(list.filter(x => x.task_type === t.name)) }));
+}
+
+function sheetTable(title, rows) {
+  const level = p => p >= 100 ? "full" : p >= 80 ? "high" : "low";
+  return `
+    <section class="sh-panel sh-table">
+      <h2>${escapeHTML(title)}</h2>
+      <table>
+        <thead><tr><th>รายการ</th><th>เสร็จ</th><th>กำลังทำ</th><th>ยังไม่เริ่ม</th><th class="bar">ความคืบหน้า</th><th class="end">สำเร็จ</th></tr></thead>
+        <tbody>${rows.map(({ type, s }) => `
+          <tr class="${s.required ? level(s.pct) : "none"}" onclick="v2OpenTax('${escapeHTML(type)}')">
+            <td><button type="button">${escapeHTML(type)}</button></td>
+            <td class="done">${s.done}</td><td class="doing">${s.doing}</td><td class="todo">${s.todo}</td>
+            <td class="bar">${s.required ? `<i style="width:${s.pct}%"></i>` : ""}</td>
+            <td class="end">${s.required ? s.pct + "%" : "—"}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table>
+    </section>`;
+}
+
+/** โดนัทสัดส่วนสถานะ (รวมงานที่ไม่เกี่ยวข้อง เหมือนในชีต) */
+function sheetDonut(s) {
+  const parts = [["done", "เสร็จแล้ว", s.done], ["doing", "กำลังดำเนินการ", s.doing], ["todo", "ยังไม่เริ่ม", s.todo], ["na", "ไม่เกี่ยวข้อง", s.na]];
+  const pct = n => s.total ? n / s.total * 100 : 0;
+  let start = 0;
+  const arcs = parts.map(([cls, , n]) => {
+    const arc = `<circle class="${cls}" cx="50" cy="50" r="38" pathLength="100" stroke-dasharray="${pct(n)} 100" stroke-dashoffset="${-start}"/>`;
+    start += pct(n);
+    return n ? arc : "";
+  }).join("");
+  return `
+    <div class="sh-donut">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${arcs}</g></svg>
+      <ul>${parts.map(([cls, label, n]) => `<li class="${cls}"><span>${label}</span><b>${pct(n).toFixed(1)}%</b></li>`).join("")}</ul>
+    </div>`;
+}
+
+/** วันกำหนดส่งที่ใกล้ที่สุดของงวดนี้ (ยังค้างก่อน) */
+function sheetDueRows(list) {
+  const byDate = new Map();
+  list.forEach(t => {
+    const d = v2DueDate(t);
+    if (d) byDate.set(d.getTime(), (byDate.get(d.getTime()) || []).concat(t));
+  });
+  return [...byDate.entries()]
+    .map(([time, items]) => ({ date: new Date(time), s: v2Stats(items) }))
+    .filter(x => x.s.required)
+    .sort((a, b) => (!a.s.left - !b.s.left) || (a.date - b.date))
+    .slice(0, 3)
+    .sort((a, b) => a.date - b.date);
+}
+
+function renderSheetOverview() {
+  v2RenderTopbarPeriod(true);
+  const list = v2PeriodTasks();
+  const all = v2Stats(list);
+  // รับเอกสารครบ = ไม่มีเอกสารที่ "ยังไม่ได้รับ" (รับแล้วรอบันทึกนับว่ารับแล้ว เหมือนในชีต)
+  const docs = list.filter(t => taskGroupOf(t.task_type) === "รับเอกสาร");
+  const waiting = new Set(docs.filter(t => statusLevel(t.status) === "ยังไม่เริ่ม").map(t => String(t.company_id)));
+  const docsIn = new Set(docs.map(t => String(t.company_id)).filter(id => !waiting.has(id))).size;
+  const tax = getTaxMonth();
+  const due = sheetDueRows(list);
+  const kpi = (en, value, th, cls = "") =>
+    `<div class="sh-panel sh-kpi ${cls}"><small>${en}</small><b>${formatNumber(value)}</b><span>${th}</span></div>`;
+
+  pageContent.innerHTML = `
+    <div class="sheet-home">
+      <header class="sh-head">
+        <div><small>ACCOUNTING WORK TRACKER</small><h1>ภาพรวมงานบัญชีและภาษี</h1><small>Monthly operations overview</small></div>
+        <div class="sh-period"><span>งวด <b>${tax.month} / ${tax.year}</b></span></div>
+      </header>
+
+      <div class="sh-kpis">
+        ${kpi("COMPANIES", companies.length, "บริษัททั้งหมด")}
+        ${kpi("DOCS IN", docsIn, "บริษัทที่รับเอกสารครบ")}
+        ${kpi("CLEARED", all.done, "งานเสร็จแล้ว", "done")}
+        ${kpi("ACTIVE", all.doing, "กำลังดำเนินการ", "doing")}
+        ${kpi("PENDING", all.todo, "ยังไม่เริ่ม", "todo")}
+        ${kpi("N/A", all.na, "ไม่เกี่ยวข้อง", "na")}
+      </div>
+
+      <div class="sh-mid">
+        <section class="sh-panel sh-progress">
+          <h2>ความคืบหน้ารวม</h2>
+          <strong>${all.pct}%</strong>
+          <div class="sh-rate">
+            <small>อัตรางานเสร็จ</small>
+            <div class="sh-track"><i style="width:${all.pct}%"></i></div>
+            <small>เสร็จ ${formatNumber(all.done)} / ${formatNumber(all.required)} งานที่เกี่ยวข้อง</small>
+          </div>
+          <div class="sh-due">
+            <h3>กำหนดส่ง</h3>
+            ${due.map(({ date, s }) => {
+              const left = v2DaysLeftText(date);
+              return `<p><span>${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}</span>
+                <b class="${s.left ? left.cls : "ok"}">${s.left ? `ค้าง ${s.left} · ${left.text}` : "ครบแล้ว"}</b></p>`;
+            }).join("") || "<p><span>ไม่มีแบบที่ต้องยื่น</span></p>"}
+          </div>
+        </section>
+        <section class="sh-panel sh-ratio"><h2>สัดส่วนสถานะ</h2>${sheetDonut(all)}</section>
+        <p class="sh-panel sh-strip">งานคงค้าง ${formatNumber(all.todo)} รายการ · กำลังทำ ${formatNumber(all.doing - all.waitRecord)} รายการ · รอบันทึก ${formatNumber(all.waitRecord)} รายการ</p>
+      </div>
+
+      <div class="sh-tables">
+        ${sheetTable("สถานะการยื่นภาษี", sheetTypeRows(list, true))}
+        ${sheetTable("งานสำนักงาน", sheetTypeRows(list, false))}
+      </div>
+    </div>`;
+}
 
 function renderOverview() {
   currentPage = "overview";
   v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
+  if (V2_DESKTOP.matches) { renderSheetOverview(); return; }
   const monthTasks = v2PeriodTasks();
   const all = v2Stats(monthTasks);
   const comps = v2CompaniesInMonth(monthTasks);
@@ -3870,7 +3990,7 @@ function renderOverview() {
       </section>
 
       ${groups.length ? `
-        <h2 class="v2-h v2-h-tiles">งานประจำเดือน</h2>
+        <h2 class="v2-h">งานประจำเดือน</h2>
         <section class="v2-tiles" style="--n:${Math.min(groups.length, 3)}">
           ${groups.map(({ g, stats }) => `
             <div class="v2-card v2-tile ${stats.required && stats.left === 0 ? "done" : stats.pct === 0 ? "zero" : ""}">
@@ -3885,7 +4005,7 @@ function renderOverview() {
         </section>` : ""}
 
       ${taxRows.length ? `
-        <h2 class="v2-h v2-h-tax">แบบภาษี</h2>
+        <h2 class="v2-h">แบบภาษี</h2>
         <section class="v2-card v2-tax v2-tax-thin">
           ${taxRows.map(r => `
             <button class="v2-tax-row ${r.cls} ${r.s.pct === 0 ? "zero" : ""}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
@@ -3941,6 +4061,7 @@ function renderTaxPending(type) {
   v2MonthSwitcher();
   const items = v2PeriodTasks().filter(t => t.task_type === type);
   const s = v2Stats(items);
+  const filed = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"].includes(taskGroupOf(type)) ? "ยื่นแล้ว" : "เสร็จแล้ว";
   const open = items.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
     .sort((a, b) => String(a.company_id).localeCompare(String(b.company_id)));
   const doneList = items.filter(t => statusLevel(t.status) === "เสร็จแล้ว");
@@ -3958,13 +4079,13 @@ function renderTaxPending(type) {
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
       <div class="v2-company-head">
         <h1>${escapeHTML(type)}</h1>
-        <span class="v2-muted">ยื่นแล้ว ${s.done}/${s.required} บริษัท</span>
+        <span class="v2-muted">${filed} ${s.done}/${s.required} บริษัท</span>
       </div>
       ${v2Bar(s.pct)}
-      <h2 class="v2-h">ยังไม่ได้ยื่น ${open.length} บริษัท</h2>
+      <h2 class="v2-h">${filed === "ยื่นแล้ว" ? "ยังไม่ได้ยื่น" : "ยังไม่เสร็จ"} ${open.length} บริษัท</h2>
       <section class="v2-list">${open.map(row).join("") || `<p class="v2-empty">ครบทุกบริษัทแล้ว</p>`}</section>
       ${doneList.length ? `
-        <h2 class="v2-h">ยื่นแล้ว ${doneList.length} บริษัท</h2>
+        <h2 class="v2-h">${filed} ${doneList.length} บริษัท</h2>
         <section class="v2-list">${doneList.map(row).join("")}</section>` : ""}
     </div>`;
   window.scrollTo(0, 0);
