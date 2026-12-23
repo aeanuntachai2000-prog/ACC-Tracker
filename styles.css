@@ -2019,3 +2019,133 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
 .v2-task:has(.v2-st.na.on) .v2-task-note{opacity:.5}
 .v2-task:has(.v2-st.na.on) .v2-row strong{text-decoration:line-through;text-decoration-thickness:1px}
 .v2-task:has(.v2-st.na.on) .v2-st:not(.on){opacity:.28}
+
+/* ==========================================
+   เดสท็อป: ใช้ความกว้างจอให้คุ้ม (มือถือ/แท็บเล็กใช้เลย์เอาต์เดิม)
+========================================== */
+.v2-task-col{display:contents}          /* จอเล็ก: ไม่มีผลกับเลย์เอาต์เดิม */
+@media (min-width:701px){
+  .sidebar{overflow-y:auto}
+  .topbar .sync-card{margin:0;padding:8px 12px}
+  .topbar .sync-card.connected i{background:#2fd47a;box-shadow:0 0 8px rgba(47,212,122,.6)}
+}
+@media (min-width:1180px){
+  .v2{max-width:none;gap:14px;font-size:15px}
+  .v2-taxp,.v2-more,.v2-ctasks{margin-top:0}
+  .breadcrumb{font-size:13px}
+  .nav-item{font-size:14px}
+  .profile-text strong{font-size:11.5px}
+  .profile-text{min-width:0}
+  .profile-text strong{overflow:hidden;text-overflow:ellipsis}
+  .profile-text span,.topbar .sync-card span{font-size:11px}
+  .topbar .sync-card strong{font-size:12px}
+  html .v2 .v2-h,html[data-theme] .v2 .v2-h{font-size:14px;margin:4px 4px -4px;letter-spacing:.2px}
+  html .v2 .v2-company-head h1{font-size:24px}
+  html .v2 .v2-company-head .v2-muted{font-size:13px}
+  .v2-search{height:48px}
+  .v2-seg{height:48px}
+
+  /* หน้าหลัก: ซ้าย = ภาพรวม + งานประจำเดือน, ขวา = แบบภาษี */
+  .v2-home{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:24px;grid-template-rows:auto auto auto 1fr}
+  .v2-home>*{grid-column:1}
+  .v2-home>.v2-h-tax{grid-column:2;grid-row:1}
+  .v2-home>.v2-tax{grid-column:2;grid-row:2 / span 3}
+  html .v2-home .v2-h.v2-h-first,html[data-theme] .v2-home .v2-h.v2-h-first{margin-top:4px}
+  .v2-home .v2-hero-ring{grid-template-columns:220px minmax(0,1fr);padding:26px 28px;gap:20px 34px}
+  .v2-ring.big{width:220px;height:220px}
+  html .v2-home .v2-ring-c b,html[data-theme] .v2-home .v2-ring-c b{font-size:64px}
+  .v2-ring-c small{font-size:24px}
+  .v2-ring-c em{font-size:14px;margin-top:8px}
+  .v2-hero-stats{gap:14px}
+  .v2-hstat{font-size:16px;gap:12px}
+  html .v2-hstat b,html[data-theme] .v2-hstat b{font-size:24px}
+  .v2-hstat.co{padding-top:14px}
+  .v2-home .v2-note{font-size:14px;padding:11px 14px}
+  .v2-tiles{gap:14px}
+  .v2-home .v2-tile{padding:22px 12px 20px}
+  .v2-home .v2-ring.mini{width:96px;height:96px;margin-bottom:12px}
+  .v2-ring.mini span{font-size:23px}
+  .v2-tile b{font-size:15px}
+  .v2-tile small{font-size:13px}
+  .v2-home .v2-tax-thin{padding:10px 22px;gap:0;grid-auto-rows:minmax(64px,1fr)}
+  .v2-home .v2-tax-thin .v2-tax-row{padding:10px 4px;display:grid;align-content:center}
+  .v2-home .v2-tax-row strong{font-size:16px}
+  .v2-home .v2-tax-thin .v2-frac{font-size:14px;color:#8d9498;margin-right:14px}
+  .v2-home .v2-tax-thin .v2-pct{font-size:17px;min-width:52px}
+  .v2-home .v2-tax-row .v2-bar.thin{height:6px;margin-top:10px}
+
+  /* รายชื่อบริษัท: สองคอลัมน์ */
+  .v2-list,html .v2-list.v2-rows{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .v2-list{gap:12px 14px}
+  .v2-list .v2-empty{grid-column:1/-1}
+  .v2-list.v2-rows{gap:0 48px;padding:8px 26px}
+  .v2-company{padding:14px 16px}
+  .v2-company strong,.v2-rows .v2-company strong{font-size:15.5px}
+  .v2-c-meta,.v2-rows .v2-c-meta{font-size:13px}
+  .v2-company .v2-pct,.v2-rows .v2-pct{font-size:15px;min-width:44px}
+  .v2-rows .v2-company:nth-last-child(-n+2) .v2-bar{margin-bottom:9px}
+  html .v2-rows.v2-plain .v2-company,html[data-theme] .v2-rows.v2-plain .v2-company{padding:14px 0!important}
+  html .v2-rows.v2-plain .v2-company:nth-child(2),html[data-theme] .v2-rows.v2-plain .v2-company:nth-child(2){border-top:0!important}
+
+  /* กำหนดส่ง */
+  .v2-due-card{padding:18px 22px}
+  .v2-due{gap:16px}
+  .v2-due-date{width:54px;height:56px}
+  .v2-due-date b{font-size:22px}
+  .v2-due-date span{font-size:12px}
+  .v2-due-body strong{font-size:17px}
+  .v2-due-body span{font-size:14px}
+  .v2-days{font-size:13px}
+  .v2-due-companies{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  .v2-due-company{padding:12px 16px}
+  .v2-due-company strong{font-size:15px}
+  .v2-due-company span{font-size:13px}
+
+  /* งานของบริษัท: แต่ละหมวดวางเคียงกัน */
+  .v2-ctasks{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;align-items:start}
+  .v2-ctasks>*{grid-column:1/-1}
+  .v2-ctasks>.v2-back,.v2-taxp>.v2-back{justify-self:start}
+  .v2-ctasks>.v2-task-col{display:grid;gap:10px;grid-column:auto}
+  .v2-ctasks>.v2-card+.v2-task-col:last-child{grid-column:1/-1}   /* มีหมวดเดียว: เต็มความกว้าง */
+  .v2-ctasks .v2-tasks{padding:4px 20px}
+  .v2-ctasks .v2-task{padding:14px 0}
+  .v2-ctasks .v2-task strong{font-size:15.5px}
+  .v2-ctasks .v2-st{min-height:38px;font-size:13px}
+  .v2-ctasks>.v2-card:not(.v2-tasks){padding:14px 20px}
+
+  /* ซิงก์ */
+  .v2-info{padding:6px 20px}
+  .v2-info-row,.v2-info p{font-size:14.5px;padding-top:13px;padding-bottom:13px}
+  .v2-more-btn{justify-self:start;padding:0 28px}
+
+  /* ค้นหางานทุกเดือน: ตัวหนังสือและปุ่มใหญ่ขึ้นเท่าหน้าอื่น */
+  .page-heading p{font-size:14px}
+  .module-view .search-box,.module-view .filter-chip{font-size:14px;min-height:44px}
+  .module-view .btn{min-height:42px;padding:0 22px;font-size:14px;border-radius:10px}
+  .module-view table{font-size:14px}
+  .module-view .small{font-size:12px}
+  .module-empty strong{font-size:15px}
+  .module-empty p{font-size:13px}
+}
+/* โน้ตบุ๊ก (จอแคบหรือเตี้ย): ย่อหน้าหลักให้เห็นครบโดยไม่ต้องเลื่อน */
+@media (min-width:1180px) and (max-width:1500px),(min-width:1180px) and (max-height:820px){
+  .page-content{padding-top:18px}
+  .v2-home{gap:10px 18px}
+  .v2-home .v2-hero-ring{grid-template-columns:164px minmax(0,1fr);padding:16px 20px;gap:12px 24px}
+  .v2-ring.big{width:164px;height:164px}
+  html .v2-home .v2-ring-c b,html[data-theme] .v2-home .v2-ring-c b{font-size:48px}
+  .v2-ring-c small{font-size:18px}
+  .v2-ring-c em{font-size:12px;margin-top:5px}
+  .v2-hero-stats{gap:8px}
+  .v2-hstat{font-size:15px}
+  html .v2-hstat b,html[data-theme] .v2-hstat b{font-size:20px}
+  .v2-hstat.co{padding-top:9px}
+  .v2-home .v2-note{padding:8px 12px;font-size:13px}
+  .v2-home .v2-tile{padding:12px 10px}
+  .v2-home .v2-ring.mini{width:72px;height:72px;margin-bottom:6px}
+  .v2-ring.mini span{font-size:18px}
+  .v2-home .v2-tax-thin{padding:4px 18px;grid-auto-rows:minmax(52px,1fr)}
+  .v2-home .v2-tax-thin .v2-tax-row{padding:6px 4px}
+}
+/* จอใหญ่มาก: ขยายพื้นที่เนื้อหาตาม */
+@media (min-width:2200px){.page-content{max-width:1760px}}

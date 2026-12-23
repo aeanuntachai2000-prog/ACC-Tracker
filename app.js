@@ -3274,6 +3274,7 @@ async function startApplication() {
     setActive("dashboard");
     renderModule("dashboard");
 
+    setConnectionStatus("ออนไลน์", "เชื่อมต่อฐานข้อมูลแล้ว", true);
     showToast("เชื่อมต่อ ACC Tracker สำเร็จ");
 
   } catch (error) {
@@ -3726,6 +3727,7 @@ function v2Mix(stops, t) {
 }
 function v2DrawRing(cv, frac, th, stops, solidA) {
   const S = cv.clientWidth; if (!S) return;
+  th = Math.max(th, th * S / (cv.dataset.ring === "big" ? 128 : 58));   // วงใหญ่ขึ้นบนเดสท็อป เส้นหนาตามสัดส่วน
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   if (cv.width !== Math.round(S * dpr)) cv.width = cv.height = Math.round(S * dpr);
   const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, S, S);
@@ -3821,6 +3823,7 @@ function v2UpdateScrollLock() {
   const run = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(v2UpdateScrollLock); };
   window.addEventListener("resize", run);
   window.addEventListener("orientationchange", run);
+  window.addEventListener("resize", () => v2PaintHome(false));   // ขนาดวงแหวนต่างกันระหว่างจอเล็ก/เดสท็อป
   if (pageContent) new MutationObserver(run).observe(pageContent, { childList: true });
 })();
 
@@ -3867,7 +3870,7 @@ function renderOverview() {
       </section>
 
       ${groups.length ? `
-        <h2 class="v2-h">งานประจำเดือน</h2>
+        <h2 class="v2-h v2-h-tiles">งานประจำเดือน</h2>
         <section class="v2-tiles" style="--n:${Math.min(groups.length, 3)}">
           ${groups.map(({ g, stats }) => `
             <div class="v2-card v2-tile ${stats.required && stats.left === 0 ? "done" : stats.pct === 0 ? "zero" : ""}">
@@ -3882,7 +3885,7 @@ function renderOverview() {
         </section>` : ""}
 
       ${taxRows.length ? `
-        <h2 class="v2-h">แบบภาษี</h2>
+        <h2 class="v2-h v2-h-tax">แบบภาษี</h2>
         <section class="v2-card v2-tax v2-tax-thin">
           ${taxRows.map(r => `
             <button class="v2-tax-row ${r.cls} ${r.s.pct === 0 ? "zero" : ""}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
@@ -4055,6 +4058,13 @@ function renderCompanyTasks(companyId, keepScroll = false) {
       .sort((a, b) => taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
   })).filter(x => x.items.length);
 
+  // เดสท็อป: ซ้าย = งานเอกสาร, ขวา = ยื่นแบบ + อื่น ๆ (จอเล็กเรียงต่อกันตามลำดับเดิม)
+  const splitAt = TASK_GROUP_ORDER.indexOf("ยื่นแบบรายเดือน");
+  const columns = [
+    groups.filter(x => TASK_GROUP_ORDER.indexOf(x.g) < splitAt),
+    groups.filter(x => TASK_GROUP_ORDER.indexOf(x.g) >= splitAt)
+  ].filter(col => col.length);
+
   pageContent.innerHTML = `
     <div class="v2 v2-ctasks">
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
@@ -4071,7 +4081,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
         ${v2Bar(s.pct)}
       </section>
 
-      ${groups.length ? groups.map(({ g, items }) => `
+      ${columns.length ? columns.map(col => `<div class="v2-task-col">${col.map(({ g, items }) => `
         <h2 class="v2-h">${escapeHTML(g)}</h2>
         <section class="v2-card v2-tasks">
           ${items.map(t => `
@@ -4092,7 +4102,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
             </div>
           `).join("")}
         </section>
-      `).join("") : `<p class="v2-empty">ไม่มีงานของบริษัทนี้ในงวดนี้</p>`}
+      `).join("")}</div>`).join("") : `<p class="v2-empty">ไม่มีงานของบริษัทนี้ในงวดนี้</p>`}
     </div>
   `;
   if (!keepScroll) window.scrollTo(0, 0);
