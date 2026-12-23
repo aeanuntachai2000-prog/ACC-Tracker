@@ -3843,6 +3843,22 @@ function deskBar(s) {
     DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
+/** วงแหวนสัดส่วนสถานะ: ไล่สีเดียวกับหลอด เว้นช่องเล็ก ๆ ระหว่างช่วง */
+function deskRing(s) {
+  const parts = DESK_LEVELS.filter(([cls]) => s[cls]);
+  const gap = parts.length > 1 ? .6 : 0;
+  // ช่วงที่มีงานเดียวต้องยังมองเห็น จึงมีความกว้างขั้นต่ำ
+  const share = cls => Math.max(s[cls] / s.required, .02);
+  const sum = parts.reduce((n, [cls]) => n + share(cls), 0);
+  let at = 0;
+  const stops = parts.map(([cls]) => {
+    const from = at;
+    at += share(cls) / sum * 100;
+    return `var(--dk-${cls}) ${from}% ${at - gap}%,transparent ${at - gap}% ${at}%`;
+  });
+  return `conic-gradient(${stops.join(",") || "var(--dk-line) 0 100%"})`;
+}
+
 function deskDateText(date) {
   return `${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}`;
 }
@@ -3950,14 +3966,13 @@ function deskPendingPanel(comps) {
   }).sort((a, b) => (a.due === b.due ? 0 : a.due - b.due) || (b.stats.left - a.stats.left) || a.cid.localeCompare(b.cid));
   return `
     <section class="dk-card dk-pending">
-      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span></h2>
+      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span><span class="dk-key"><i class="doing">กำลังทำ</i><i>ยังไม่เริ่ม</i></span></h2>
       <div class="dk-rows">
         ${rows.map(c => `
           <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
             <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
-            <span class="dk-count">ค้าง ${c.stats.left}</span>
             <span class="dk-tasks">${c.open.map(t =>
-              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}">${escapeHTML(t.task_type)} <small>${escapeHTML(t.status)}</small></span>`).join("")}</span>
+              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
           </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
       </div>
     </section>`;
@@ -3986,7 +4001,7 @@ function renderDeskOverview() {
       <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
 
       <section class="dk-card dk-summary">
-        <div class="dk-hero"><b>${all.pct}<small>%</small></b><span>เสร็จ ${formatNumber(all.done)} จาก ${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-hero${all.pct === 100 ? " full" : ""}" style="--ring:${deskRing(all)}"><b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)} งาน</span></div>
         <div class="dk-split">
           ${deskBar(all)}
           <ul>
