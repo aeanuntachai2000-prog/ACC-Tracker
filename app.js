@@ -3950,14 +3950,13 @@ function deskPendingPanel(comps) {
   }).sort((a, b) => (a.due === b.due ? 0 : a.due - b.due) || (b.stats.left - a.stats.left) || a.cid.localeCompare(b.cid));
   return `
     <section class="dk-card dk-pending">
-      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span></h2>
+      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span><span class="dk-key"><i class="doing">กำลังทำ</i><i>ยังไม่เริ่ม</i></span></h2>
       <div class="dk-rows">
         ${rows.map(c => `
           <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
             <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
-            <span class="dk-count">ค้าง ${c.stats.left}</span>
             <span class="dk-tasks">${c.open.map(t =>
-              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}">${escapeHTML(t.task_type)} <small>${escapeHTML(t.status)}</small></span>`).join("")}</span>
+              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
           </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
       </div>
     </section>`;
