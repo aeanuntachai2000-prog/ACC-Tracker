@@ -2109,13 +2109,14 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
    หน้าหลักบนเดสท็อป (renderDeskOverview)
    พื้นหลังและการ์ดใช้สีของธีม (อวกาศ / ขาวเงิน / ทอง) · สีสถานะเหมือนกันทุกธีมตามชีต: เขียว = เสร็จ เหลือง = กำลังทำ แดง = ยังไม่เริ่ม
 ========================================== */
-.desk{--dk-bg:transparent;--dk-card:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));--dk-hover:rgba(255,255,255,.07);--dk-line:rgba(255,255,255,.13);
+.desk,.tk{--dk-bg:transparent;--dk-card:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));--dk-hover:rgba(255,255,255,.07);--dk-line:rgba(255,255,255,.13);
   --dk-text:#f2f0e9;--dk-sub:#b4bac0;--dk-dim:#969da4;--dk-accent:var(--gold-light);
-  --dk-done:#3fab7c;--dk-doing:#cb922a;--dk-todo:#e0616b;
+  --dk-done:#3fab7c;--dk-doing:#cb922a;--dk-todo:#e0616b}
+.desk{
   min-height:calc(100dvh - 68px);padding:22px 32px 28px;background:var(--dk-bg);color:var(--dk-text);
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto auto 1fr;gap:18px;font-size:14px;font-variant-numeric:tabular-nums}
-html[data-theme="silver"] .desk{--dk-bg:#0E0E10;--dk-card:#17171A;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7}
-html[data-theme="gold"] .desk{--dk-bg:#151719;--dk-card:linear-gradient(145deg,#23272a,#1e2224);--dk-hover:#2a2f32;--dk-line:#343a3d;--dk-sub:#aeb2b0;--dk-dim:#8b9194}
+html[data-theme="silver"] :is(.desk,.tk){--dk-bg:#0E0E10;--dk-card:#17171A;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7}
+html[data-theme="gold"] :is(.desk,.tk){--dk-bg:#151719;--dk-card:linear-gradient(145deg,#23272a,#1e2224);--dk-hover:#2a2f32;--dk-line:#343a3d;--dk-sub:#aeb2b0;--dk-dim:#8b9194}
 .page-content:has(>.desk){max-width:none;padding:0}
 .desk h1,.desk h2,.desk p,.desk ul{margin:0;padding:0}
 .dk-head{grid-column:1/-1;display:flex;align-items:baseline;gap:14px}
@@ -2214,3 +2215,46 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
   .dk-split li.fact{grid-column:span 3;display:flex;gap:8px}
   .dk-split li.fact b,.dk-split li.fact b small{font-size:14px}
 }
+
+/* ==========================================
+   หน้างานแบบตาราง (เดสท็อป): บริษัท × ประเภทงาน กดช่องเพื่อเปลี่ยนสถานะ
+========================================== */
+.tk{--tk-head:#1f2a3a;border:1px solid var(--dk-line);border-radius:14px;padding:0 18px 6px;background:var(--dk-card);color:var(--dk-text)}
+html:not([data-theme]) .tk{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
+html[data-theme="silver"] .tk{--tk-head:#17171A}
+html[data-theme="gold"] .tk{--tk-head:#212528}
+.tk-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
+.tk-table thead th{position:sticky;top:68px;z-index:2;padding:9px 4px 8px;background:var(--tk-head);font-size:13px;line-height:1.4;font-weight:600;text-align:center;border-bottom:1px solid var(--dk-line)}
+.tk-table thead small{display:block;font-size:12px;font-weight:500;color:color-mix(in srgb,var(--dk-todo) 55%,#fff)}
+.tk-table thead small.ok{font-weight:400;color:var(--dk-dim)}
+.tk-table .name{text-align:left;padding-left:8px;white-space:nowrap}
+.tk-table tbody th,.tk-table td{height:34px;padding:0 4px;text-align:center;border-top:1px solid color-mix(in srgb,var(--dk-line) 60%,transparent)}
+.tk-table tbody tr:first-child>*{border-top:0}
+.tk-table tbody tr:hover>*{background:var(--dk-hover)}
+.tk-table .name button{border:0;background:none;padding:4px 0;font-size:14.5px;font-weight:500}
+.tk-table .name button:hover{color:var(--gold-light);text-decoration:underline;text-underline-offset:3px}
+.tk-table .left{font-weight:600}
+.tk-cell{position:relative;display:inline-grid;place-items:center;min-width:80px;height:25px;padding:0 8px;border-radius:6px;font-size:13px;white-space:nowrap}
+.tk-cell select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:14px}
+.tk-cell select option{background:#1d2227;color:#f2f0e9}
+.tk-cell:hover{box-shadow:inset 0 0 0 1px var(--dk-sub)}
+.tk-cell:focus-within{box-shadow:inset 0 0 0 2px var(--gold)}
+.tk-cell:has(select:disabled){opacity:.45}
+.tk-cell.done{color:color-mix(in srgb,var(--dk-done) 75%,#fff)}
+.tk-cell.na{color:var(--dk-dim)}
+.tk-cell.doing{background:color-mix(in srgb,var(--dk-doing) 32%,transparent);color:color-mix(in srgb,var(--dk-doing) 35%,#fff)}
+.tk-cell.todo{background:color-mix(in srgb,var(--dk-todo) 36%,transparent);color:color-mix(in srgb,var(--dk-todo) 25%,#fff)}
+.tk-filter{flex:none;height:48px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#b4bac0;font-size:14px}
+.tk-filter.on{background:rgba(226,201,135,.16);border-color:var(--gold);color:var(--gold-light)}
+@media (max-width:1700px){
+  .tk{padding:0 10px 4px}
+  .tk-table{table-layout:fixed}
+  .tk-table thead th{font-size:12px;padding-left:2px;padding-right:2px;overflow-wrap:break-word}
+  .tk-table thead .name{width:176px;padding-left:8px}
+  .tk-table thead th:last-child{width:38px}
+  .tk-table tbody th,.tk-table td{padding:0 1px}
+  .tk-table .name{overflow:hidden;text-overflow:ellipsis}
+  .tk-table .name button{font-size:13.5px}
+  .tk-cell{display:grid;min-width:0;max-width:84px;margin:0 auto;padding:0 2px;font-size:12px}
+}
+@media (max-width:1330px){.tk-table thead th{font-size:11px;letter-spacing:-.2px;padding-left:0;padding-right:0}.tk-table thead .name{width:140px}.tk-cell{font-size:11.5px}.tk-table .name button{font-size:13px}}

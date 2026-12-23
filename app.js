@@ -3828,7 +3828,10 @@ function v2UpdateScrollLock() {
 /* ---------- หน้าหลักบนเดสท็อป: แดชบอร์ดเต็มจอ (ข้อมูลชุดเดียวกับแท็บ Dashboard ในชีต) ---------- */
 
 const V2_DESKTOP = window.matchMedia("(min-width:1180px)");
-V2_DESKTOP.addEventListener("change", () => { if (currentPage === "overview") renderOverview(); });
+V2_DESKTOP.addEventListener("change", () => {
+  if (currentPage === "overview") renderOverview();
+  if (currentPage === "companyList") renderCompanyList();
+});
 
 const DESK_TAX_GROUPS = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"];
 const DESK_LEVELS = [["done", "เสร็จแล้ว"], ["doing", "กำลังทำ"], ["todo", "ยังไม่เริ่ม"]];
@@ -4168,24 +4171,84 @@ function v2CompanyCard(c) {
     </button>`;
 }
 
-/* รูปแบบรายชื่อบริษัท: "rows" (แถวชิด) หรือ "cards" (การ์ด) — จำไว้ในเครื่อง */
-let v2ListMode = (() => { try { return localStorage.getItem("acc-list-mode") === "cards" ? "cards" : "rows"; } catch (e) { return "rows"; } })();
+/* รูปแบบหน้างาน: "rows" (แถวชิด) "cards" (การ์ด) หรือ "table" (ตาราง เฉพาะเดสท็อป) — จำแยกกันระหว่างจอเล็กกับเดสท็อป */
+const V2_LIST_ICONS = {
+  table: ["แบบตาราง", '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M9.5 4.5v15"/>'],
+  rows: ["แบบแถว", '<path d="M4 7h16M4 12h16M4 17h16"/>'],
+  cards: ["แบบการ์ด", '<rect x="4" y="4.5" width="16" height="6" rx="1.8"/><rect x="4" y="13.5" width="16" height="6" rx="1.8"/>'],
+};
+const v2ListModes = () => V2_DESKTOP.matches ? ["table", "rows", "cards"] : ["rows", "cards"];
+const v2ListKey = () => V2_DESKTOP.matches ? "acc-list-mode-desk" : "acc-list-mode";
+function v2ListMode() {
+  let saved = null;
+  try { saved = localStorage.getItem(v2ListKey()); } catch (e) {}
+  return v2ListModes().includes(saved) ? saved : v2ListModes()[0];
+}
 function v2SetListMode(mode) {
-  v2ListMode = mode === "cards" ? "cards" : "rows";
-  try { localStorage.setItem("acc-list-mode", v2ListMode); } catch (e) {}
+  try { localStorage.setItem(v2ListKey(), mode); } catch (e) {}
   const y = window.scrollY;
   renderCompanyList();
   window.scrollTo(0, y);
 }
 
+let v2OnlyOpen = false;      // ตาราง: แสดงเฉพาะบริษัทที่ยังค้าง
+function v2ToggleOnlyOpen() {
+  v2OnlyOpen = !v2OnlyOpen;
+  renderCompanyList();
+}
+
+/** ช่องสถานะในตาราง: เห็นเป็นป้ายสั้น กดแล้วเลือกสถานะใหม่ได้ทันที */
+function v2TableCell(task, company) {
+  if (!task) return `<td></td>`;
+  const cls = V2_LEVEL_CLASS[statusLevel(task.status)] || "todo";
+  const label = { done: "✓", na: "–" }[cls] || (task.status === "รับแล้ว รอบันทึก" ? "รอบันทึก" : task.status === "กำลังดำเนินการ" ? "กำลังทำ" : task.status);
+  const options = statusOptionsFor(task.task_type);
+  const all = options.includes(task.status) ? options : [task.status, ...options];
+  return `
+    <td><span class="tk-cell ${cls}"><span aria-hidden="true">${escapeHTML(label)}</span>
+      <select title="${escapeHTML(task.status)}" aria-label="${escapeHTML(`${company.name} ${task.task_type}`)}"
+        onchange="updateTaskStatus('${escapeHTML(task.task_id)}', this.value, this)">${all.map(st =>
+          `<option value="${escapeHTML(st)}" ${st === task.status ? "selected" : ""}>${escapeHTML(st)}</option>`).join("")}</select></span></td>`;
+}
+
+function v2CompanyTable(comps) {
+  const list = v2PeriodTasks();
+  const types = taskTypes.map(t => t.name)
+    .map(type => ({ type, s: v2Stats(list.filter(t => t.task_type === type)) }))
+    .filter(x => x.s.required);
+  const rows = v2OnlyOpen ? comps.filter(c => c.stats.left) : comps;
+  if (!rows.length) return `<p class="v2-empty">${comps.length ? "ไม่มีบริษัทที่ยังค้าง" : "ไม่พบบริษัท"}</p>`;
+  return `
+    <table class="tk-table">
+      <thead><tr>
+        <th class="name">บริษัท</th>
+        ${types.map(({ type, s }) => `<th>${escapeHTML(type)}<small class="${s.left ? "" : "ok"}">${s.left ? `ค้าง ${s.left}` : "ครบ"}</small></th>`).join("")}
+        <th>ค้าง</th>
+      </tr></thead>
+      <tbody>${rows.map(c => {
+        const byType = new Map(c.list.map(t => [t.task_type, t]));
+        return `
+        <tr>
+          <th class="name" scope="row"><button type="button" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">${escapeHTML(c.name)}</button></th>
+          ${types.map(({ type }) => v2TableCell(byType.get(type), c)).join("")}
+          <td class="left">${c.stats.left || "✓"}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
+}
+
+function v2CompanyListBody() {
+  const q = v2CompanySearch.trim().toLowerCase();
+  const all = v2CompaniesInMonth(v2PeriodTasks());
+  const shown = all.filter(c => !q || (c.name + " " + c.cid).toLowerCase().includes(q));
+  if (!shown.length) return `<p class="v2-empty">${all.length ? "ไม่พบบริษัท" : "ไม่มีงานในงวดนี้"}</p>`;
+  return v2ListMode() === "table" ? v2CompanyTable(shown) : shown.map(v2CompanyCard).join("");
+}
+
 function renderCompanyList() {
   currentPage = "companyList";
   v2Here = { label: "บริษัททั้งหมด", restore: () => { setActive("tasks"); renderCompanyList(); } };
-  const comps = v2CompaniesInMonth(v2PeriodTasks());
-  const q = v2CompanySearch.trim().toLowerCase();
-  const shown = q
-    ? comps.filter(c => (c.name + " " + c.cid).toLowerCase().includes(q))
-    : comps;
+  const mode = v2ListMode();
 
   pageContent.innerHTML = `
     <div class="v2">
@@ -4194,15 +4257,15 @@ function renderCompanyList() {
         <input class="v2-search" type="search" placeholder="ค้นหาบริษัท"
           value="${escapeHTML(v2CompanySearch)}"
           oninput="v2CompanySearch=this.value;v2FilterCompanies()">
+        ${mode === "table" ? `<button type="button" class="tk-filter ${v2OnlyOpen ? "on" : ""}" aria-pressed="${v2OnlyOpen}" onclick="v2ToggleOnlyOpen()">เฉพาะที่ยังค้าง</button>` : ""}
         <div class="v2-seg" role="group" aria-label="รูปแบบรายการ">
-          <button type="button" class="${v2ListMode === "rows" ? "on" : ""}" aria-pressed="${v2ListMode === "rows"}" aria-label="แบบแถว" onclick="v2SetListMode('rows')">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-          <button type="button" class="${v2ListMode === "cards" ? "on" : ""}" aria-pressed="${v2ListMode === "cards"}" aria-label="แบบการ์ด" onclick="v2SetListMode('cards')">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4.5" width="16" height="6" rx="1.8"/><rect x="4" y="13.5" width="16" height="6" rx="1.8"/></svg></button>
+          ${v2ListModes().map(m => `
+          <button type="button" class="${mode === m ? "on" : ""}" aria-pressed="${mode === m}" aria-label="${V2_LIST_ICONS[m][0]}" title="${V2_LIST_ICONS[m][0]}" onclick="v2SetListMode('${m}')">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${V2_LIST_ICONS[m][1]}</svg></button>`).join("")}
         </div>
       </div>
-      <section class="v2-list ${v2ListMode === "rows" ? "v2-rows" : ""}" id="v2CompanyList">
-        ${shown.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่มีงานในงวดนี้</p>`}
+      <section class="${mode === "table" ? "tk" : `v2-list ${mode === "rows" ? "v2-rows" : ""}`}" id="v2CompanyList">
+        ${v2CompanyListBody()}
       </section>
       <button class="v2-link" onclick="setActive('search');renderModule('search')">ค้นหางานทุกเดือน (ตัวกรองละเอียด) →</button>
     </div>
@@ -4212,11 +4275,7 @@ function renderCompanyList() {
 /** กรองรายการโดยไม่วาดช่องค้นหาใหม่ (คีย์บอร์ดไม่หุบ) */
 function v2FilterCompanies() {
   const box = document.getElementById("v2CompanyList");
-  if (!box) return;
-  const q = v2CompanySearch.trim().toLowerCase();
-  const comps = v2CompaniesInMonth(v2PeriodTasks())
-    .filter(c => !q || (c.name + " " + c.cid).toLowerCase().includes(q));
-  box.innerHTML = comps.map(v2CompanyCard).join("") || `<p class="v2-empty">ไม่พบบริษัท</p>`;
+  if (box) box.innerHTML = v2CompanyListBody();
 }
 
 /* ---------- งานของบริษัท ---------- */
