@@ -2107,20 +2107,24 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
 
 /* ==========================================
    หน้าหลักบนเดสท็อป (renderDeskOverview)
-   สีสถานะใช้เฉพาะกับหลอด จุด และป้าย · ตัวหนังสือเป็นสีกลาง
+   ใช้สีของธีมที่เลือก (อวกาศ / ขาวเงิน / ทอง) ผ่านตัวแปร --dk-*
 ========================================== */
-.desk{--dk-bg:#10141a;--dk-card:#181d25;--dk-hover:#1f2530;--dk-line:#272e39;--dk-text:#eceff4;--dk-sub:#a3adba;--dk-dim:#7f8a99;
-  --dk-done:#35a98a;--dk-doing:#cb922a;--dk-todo:#e0616b;
+.desk{--dk-bg:transparent;--dk-card:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));--dk-hover:rgba(255,255,255,.07);--dk-line:rgba(255,255,255,.13);
+  --dk-text:#f2f0e9;--dk-sub:#b4bac0;--dk-dim:#969da4;--dk-accent:var(--gold-light);
+  --dk-done:#2fd4c4;--dk-doing:#ffc857;--dk-todo:#ff7a93;
   min-height:calc(100dvh - 68px);padding:22px 32px 28px;background:var(--dk-bg);color:var(--dk-text);
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:18px;font-size:14px;font-variant-numeric:tabular-nums}
-html[data-theme="silver"] .desk{--dk-bg:#0E0E10;--dk-card:#17171A;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93}
-html[data-theme="gold"] .desk{--dk-bg:#151719;--dk-card:#1e2224;--dk-hover:#262b2e;--dk-line:#33393c;--dk-text:#f2f0e9;--dk-sub:#aeb2b0;--dk-dim:#8b9194}
+html[data-theme="silver"] .desk{--dk-bg:#0E0E10;--dk-card:#17171A;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7;
+  --dk-done:#6E8BFF;--dk-doing:#FFB340;--dk-todo:#8E8E93}
+html[data-theme="gold"] .desk{--dk-bg:#151719;--dk-card:linear-gradient(145deg,#23272a,#1e2224);--dk-hover:#2a2f32;--dk-line:#343a3d;--dk-sub:#aeb2b0;--dk-dim:#8b9194;
+  --dk-done:#D4AE5E;--dk-doing:#8f6d35;--dk-todo:#737c7f}
 .page-content:has(>.desk){max-width:none;padding:0}
 .desk h1,.desk h2,.desk p,.desk ul{margin:0;padding:0}
 .dk-head{grid-column:1/-1;display:flex;align-items:baseline;gap:14px}
 .dk-head h1{font-size:24px;line-height:1.35;font-weight:650;letter-spacing:-.2px}
 .dk-head p{font-size:15px;color:var(--dk-sub)}
 .dk-card{background:var(--dk-card);border:1px solid var(--dk-line);border-radius:14px;padding:18px 22px;min-width:0}
+html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
 .dk-card h2{font-size:16px;line-height:1.5;font-weight:600}
 .dk-card h2 span{margin-left:6px;font-size:13.5px;font-weight:400;color:var(--dk-sub)}
 
@@ -2159,15 +2163,16 @@ html[data-theme="gold"] .desk{--dk-bg:#151719;--dk-card:#1e2224;--dk-hover:#262b
 .dk-day-body{display:grid;gap:1px;min-width:0;flex:1}
 .dk-day-body span{font-size:13px;color:var(--dk-sub)}
 .dk-tag{flex:none;padding:3px 11px;border-radius:20px;font-size:13px;color:var(--dk-text);background:var(--dk-hover)}
-.dk-tag.soon{background:rgba(212,154,46,.2);color:#f0c876}
-.dk-tag.late{background:rgba(224,97,107,.2);color:#f5a3a9}
-.dk-tag.ok{background:rgba(53,169,138,.16);color:#7fd3bb}
+.dk-tag.soon{background:color-mix(in srgb,var(--dk-doing) 20%,transparent);color:color-mix(in srgb,var(--dk-doing) 65%,#fff)}
+.dk-tag.late{background:rgba(255,122,147,.18);color:#ffb0bf}
+.dk-tag.ok{background:color-mix(in srgb,var(--dk-done) 17%,transparent);color:color-mix(in srgb,var(--dk-done) 65%,#fff)}
 
 .dk-types{display:flex;flex-direction:column}
 .dk-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto 46px;align-items:baseline;gap:7px 10px}
 .dk-row .dk-note{font-size:13px;color:var(--dk-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dk-row.ok .dk-note{color:var(--dk-dim)}
-.dk-row b{font-size:14.5px;font-weight:600;text-align:right}
+.dk-row b{font-size:14.5px;font-weight:600;text-align:right;color:var(--dk-accent)}
+.dk-row.ok b{color:var(--dk-done)}
 .dk-row .dk-bar{grid-column:1/-1}
 .desk .dk-foot{margin-top:auto;padding-top:14px;font-size:13px;color:var(--dk-dim)}
 
@@ -2202,3 +2207,4 @@ html[data-theme="gold"] .desk{--dk-bg:#151719;--dk-card:#1e2224;--dk-hover:#262b
   .dk-split li.fact b,.dk-split li.fact b small{font-size:14px}
   .dk-row.ok .dk-note{visibility:hidden}
 }
+html[data-theme="gold"] .dk-tag.soon{background:rgba(226,201,135,.2);color:#ecd9a6}
