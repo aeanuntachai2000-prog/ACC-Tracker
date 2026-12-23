@@ -2257,4 +2257,4 @@ html[data-theme="gold"] .tk{--tk-head:#212528}
   .tk-table .name button{font-size:13.5px}
   .tk-cell{display:grid;min-width:0;max-width:84px;margin:0 auto;padding:0 2px;font-size:12px}
 }
-@media (max-width:1330px){.tk-table thead .name{width:146px}.tk-cell{font-size:11.5px}.tk-table .name button{font-size:13px}}
+@media (max-width:1330px){.tk-table thead th{font-size:11px;letter-spacing:-.2px;padding-left:0;padding-right:0}.tk-table thead .name{width:140px}.tk-cell{font-size:11.5px}.tk-table .name button{font-size:13px}}
