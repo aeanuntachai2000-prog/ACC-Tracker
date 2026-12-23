@@ -3274,6 +3274,7 @@ async function startApplication() {
     setActive("dashboard");
     renderModule("dashboard");
 
+    setConnectionStatus("ออนไลน์", "เชื่อมต่อฐานข้อมูลแล้ว", true);
     showToast("เชื่อมต่อ ACC Tracker สำเร็จ");
 
   } catch (error) {
@@ -3824,9 +3825,160 @@ function v2UpdateScrollLock() {
   if (pageContent) new MutationObserver(run).observe(pageContent, { childList: true });
 })();
 
+/* ---------- หน้าหลักบนเดสท็อป: แดชบอร์ดเต็มจอ (ข้อมูลชุดเดียวกับแท็บ Dashboard ในชีต) ---------- */
+
+const V2_DESKTOP = window.matchMedia("(min-width:1180px)");
+V2_DESKTOP.addEventListener("change", () => { if (currentPage === "overview") renderOverview(); });
+
+const DESK_TAX_GROUPS = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"];
+const DESK_LEVELS = [["done", "เสร็จแล้ว"], ["doing", "กำลังทำ"], ["todo", "ยังไม่เริ่ม"]];
+
+/** หลอดแบ่งช่วงตามสถานะ: เสร็จ / กำลังทำ / ยังไม่เริ่ม (ไม่นับที่ไม่เกี่ยวข้อง) */
+function deskBar(s) {
+  const text = DESK_LEVELS.map(([cls, label]) => `${label} ${s[cls]}`).join(" · ");
+  return `<span class="dk-bar" role="img" title="${text}" aria-label="${text}">${
+    DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
+}
+
+function deskDateText(date) {
+  return `${date.getDate()} ${THAI_MONTHS_SHORT[date.getMonth()]}`;
+}
+
+/** การ์ดรายประเภทงาน: แสดงเฉพาะที่ต้องทำในงวดนี้ ที่เหลือสรุปไว้บรรทัดล่าง */
+function deskTypePanel(title, list, isTax) {
+  const rows = taskTypes
+    .filter(t => t.is_active !== false && DESK_TAX_GROUPS.includes(t.group_name) === isTax)
+    .map(t => {
+      const items = list.filter(x => x.task_type === t.name);
+      return { type: t.name, items, s: v2Stats(items) };
+    });
+  const active = rows.filter(r => r.s.required);
+  const idle = rows.filter(r => !r.s.required).map(r => escapeHTML(r.type));
+  const note = ({ s, items }) => {
+    if (!s.left) return "ครบแล้ว";
+    const due = items.map(v2DueDate).filter(Boolean).sort((a, b) => a - b)[0];
+    const parts = [];
+    if (s.todo) parts.push(`ยังไม่เริ่ม ${s.todo}`);
+    if (s.doing) parts.push(s.waitRecord === s.doing ? `รอบันทึก ${s.doing}` : `กำลังทำ ${s.doing}`);
+    if (due) parts.push(`ส่ง ${deskDateText(due)}`);
+    return parts.join(" · ");
+  };
+  return `
+    <section class="dk-card dk-types">
+      <h2>${escapeHTML(title)}</h2>
+      <div class="dk-rows">
+        ${active.map(r => `
+          <button type="button" class="dk-row ${r.s.left ? "" : "ok"}" onclick="v2OpenTax('${escapeHTML(r.type)}')">
+            <strong>${escapeHTML(r.type)}</strong>
+            <span class="dk-note">${note(r)}</span>
+            <span class="dk-count">${r.s.done}/${r.s.required}</span>
+            <b>${r.s.pct}%</b>
+            ${deskBar(r.s)}
+          </button>`).join("") || `<p class="dk-empty">งวดนี้ไม่มีงาน</p>`}
+      </div>
+      ${idle.length ? `<p class="dk-foot">งวดนี้ไม่มี ${idle.join(" · ")}</p>` : ""}
+    </section>`;
+}
+
+/** กำหนดส่งของงวด: ที่ยังค้างมาก่อน สูงสุด 3 วัน แล้วเรียงตามวันที่ */
+function deskDuePanel(list) {
+  const byDate = new Map();
+  list.forEach(t => {
+    const d = v2DueDate(t);
+    if (d) byDate.set(d.getTime(), (byDate.get(d.getTime()) || []).concat(t));
+  });
+  const days = [...byDate.entries()]
+    .map(([time, items]) => ({ date: new Date(time), items, s: v2Stats(items) }))
+    .filter(x => x.s.required)
+    .sort((a, b) => (!a.s.left - !b.s.left) || (a.date - b.date))
+    .slice(0, 3)
+    .sort((a, b) => a.date - b.date);
+  return `
+    <section class="dk-card dk-due">
+      <h2>กำหนดส่ง</h2>
+      <div class="dk-rows">
+        ${days.map(({ date, items, s }) => {
+          const left = v2DaysLeftText(date);
+          const types = [...new Set(items.filter(t => statusLevel(t.status) !== "ไม่เกี่ยวข้อง").map(t => t.task_type))]
+            .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
+          return `
+          <button type="button" class="dk-day" onclick="setActive('calendar');renderModule('calendar')">
+            <span class="dk-date"><b>${date.getDate()}</b>${THAI_MONTHS_SHORT[date.getMonth()]}</span>
+            <span class="dk-day-body"><strong>${s.left ? `ค้าง ${s.left} รายการ` : "ส่งครบแล้ว"}</strong><span class="v2-ellipsis">${types.map(escapeHTML).join(" · ")}</span></span>
+            <span class="dk-tag ${s.left ? left.cls : "ok"}">${s.left ? left.text : "✓ ครบ"}</span>
+          </button>`;
+        }).join("") || `<p class="dk-empty">งวดนี้ไม่มีแบบที่ต้องยื่น</p>`}
+      </div>
+    </section>`;
+}
+
+/** บริษัทที่ยังมีงานค้าง: กำหนดส่งใกล้สุดก่อน แล้วตามจำนวนที่ค้าง */
+function deskPendingPanel(comps) {
+  const rows = comps.filter(c => c.stats.left).map(c => {
+    const open = c.list
+      .filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
+      .sort((a, b) => taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type));
+    const due = Math.min(...open.map(t => v2DueDate(t)?.getTime() ?? Infinity));
+    return { ...c, open, due };
+  }).sort((a, b) => (a.due === b.due ? 0 : a.due - b.due) || (b.stats.left - a.stats.left) || a.cid.localeCompare(b.cid));
+  return `
+    <section class="dk-card dk-pending">
+      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span></h2>
+      <div class="dk-rows">
+        ${rows.map(c => `
+          <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
+            <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
+            <span class="dk-count">ค้าง ${c.stats.left}</span>
+            <span class="dk-tasks">${c.open.map(t =>
+              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
+          </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
+      </div>
+    </section>`;
+}
+
+function renderDeskOverview() {
+  v2RenderTopbarPeriod(true);
+  const list = v2PeriodTasks();
+  const all = v2Stats(list);
+  const comps = v2CompaniesInMonth(list);
+  const finished = comps.filter(c => c.stats.left === 0).length;
+  // รับเอกสารครบ = ไม่มีเอกสารที่ "ยังไม่ได้รับ" (รับแล้วรอบันทึกนับว่ารับแล้ว เหมือนในชีต)
+  const docs = list.filter(t => taskGroupOf(t.task_type) === "รับเอกสาร");
+  const waiting = new Set(docs.filter(t => statusLevel(t.status) === "ยังไม่เริ่ม").map(t => String(t.company_id)));
+  const docCompanies = new Set(docs.map(t => String(t.company_id)));
+  const docsIn = [...docCompanies].filter(id => !waiting.has(id)).length;
+  const tax = getTaxMonth();
+
+  pageContent.innerHTML = `
+    <div class="desk">
+      <header class="dk-head">
+        <h1>ภาพรวมงานบัญชีและภาษี</h1>
+        <p>งวด${THAI_MONTHS[tax.month - 1]} ${tax.year}</p>
+      </header>
+
+      <section class="dk-card dk-summary">
+        <div class="dk-hero"><b>${all.pct}<small>%</small></b><span>เสร็จ ${formatNumber(all.done)} จาก ${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-split">
+          ${deskBar(all)}
+          <ul>
+            ${DESK_LEVELS.map(([cls, label]) => `<li class="${cls}"><span>${label}</span><b>${formatNumber(all[cls])}</b>${
+              cls === "doing" && all.waitRecord ? `<small>รอบันทึก ${formatNumber(all.waitRecord)}</small>` : ""}</li>`).join("")}
+            <li class="fact"><span>บริษัทปิดงานครบ</span><b>${finished}<small>/${comps.length}</small></b></li>
+            <li class="fact"><span>บริษัทรับเอกสารครบ</span><b>${docsIn}<small>/${docCompanies.size}</small></b></li>
+          </ul>
+        </div>
+      </section>
+      ${deskDuePanel(list)}
+      ${deskTypePanel("แบบภาษี", list, true)}
+      ${deskTypePanel("งานเอกสาร", list, false)}
+      ${deskPendingPanel(comps)}
+    </div>`;
+}
+
 function renderOverview() {
   currentPage = "overview";
   v2Here = { label: "หน้าหลัก", restore: () => { setActive("dashboard"); renderOverview(); } };
+  if (V2_DESKTOP.matches) { renderDeskOverview(); return; }
   const monthTasks = v2PeriodTasks();
   const all = v2Stats(monthTasks);
   const comps = v2CompaniesInMonth(monthTasks);
@@ -3938,6 +4090,7 @@ function renderTaxPending(type) {
   v2MonthSwitcher();
   const items = v2PeriodTasks().filter(t => t.task_type === type);
   const s = v2Stats(items);
+  const filed = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"].includes(taskGroupOf(type)) ? "ยื่นแล้ว" : "เสร็จแล้ว";
   const open = items.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
     .sort((a, b) => String(a.company_id).localeCompare(String(b.company_id)));
   const doneList = items.filter(t => statusLevel(t.status) === "เสร็จแล้ว");
@@ -3955,13 +4108,13 @@ function renderTaxPending(type) {
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
       <div class="v2-company-head">
         <h1>${escapeHTML(type)}</h1>
-        <span class="v2-muted">ยื่นแล้ว ${s.done}/${s.required} บริษัท</span>
+        <span class="v2-muted">${filed} ${s.done}/${s.required} บริษัท</span>
       </div>
       ${v2Bar(s.pct)}
-      <h2 class="v2-h">ยังไม่ได้ยื่น ${open.length} บริษัท</h2>
+      <h2 class="v2-h">${filed === "ยื่นแล้ว" ? "ยังไม่ได้ยื่น" : "ยังไม่เสร็จ"} ${open.length} บริษัท</h2>
       <section class="v2-list">${open.map(row).join("") || `<p class="v2-empty">ครบทุกบริษัทแล้ว</p>`}</section>
       ${doneList.length ? `
-        <h2 class="v2-h">ยื่นแล้ว ${doneList.length} บริษัท</h2>
+        <h2 class="v2-h">${filed} ${doneList.length} บริษัท</h2>
         <section class="v2-list">${doneList.map(row).join("")}</section>` : ""}
     </div>`;
   window.scrollTo(0, 0);
@@ -4055,6 +4208,13 @@ function renderCompanyTasks(companyId, keepScroll = false) {
       .sort((a, b) => taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
   })).filter(x => x.items.length);
 
+  // เดสท็อป: ซ้าย = งานเอกสาร, ขวา = ยื่นแบบ + อื่น ๆ (จอเล็กเรียงต่อกันตามลำดับเดิม)
+  const splitAt = TASK_GROUP_ORDER.indexOf("ยื่นแบบรายเดือน");
+  const columns = [
+    groups.filter(x => TASK_GROUP_ORDER.indexOf(x.g) < splitAt),
+    groups.filter(x => TASK_GROUP_ORDER.indexOf(x.g) >= splitAt)
+  ].filter(col => col.length);
+
   pageContent.innerHTML = `
     <div class="v2 v2-ctasks">
       <button class="v2-back" onclick="v2Back()">‹ ${escapeHTML(v2BackLabel())}</button>
@@ -4071,7 +4231,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
         ${v2Bar(s.pct)}
       </section>
 
-      ${groups.length ? groups.map(({ g, items }) => `
+      ${columns.length ? columns.map(col => `<div class="v2-task-col">${col.map(({ g, items }) => `
         <h2 class="v2-h">${escapeHTML(g)}</h2>
         <section class="v2-card v2-tasks">
           ${items.map(t => `
@@ -4092,7 +4252,7 @@ function renderCompanyTasks(companyId, keepScroll = false) {
             </div>
           `).join("")}
         </section>
-      `).join("") : `<p class="v2-empty">ไม่มีงานของบริษัทนี้ในงวดนี้</p>`}
+      `).join("")}</div>`).join("") : `<p class="v2-empty">ไม่มีงานของบริษัทนี้ในงวดนี้</p>`}
     </div>
   `;
   if (!keepScroll) window.scrollTo(0, 0);
