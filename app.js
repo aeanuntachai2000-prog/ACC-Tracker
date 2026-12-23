@@ -30,7 +30,8 @@ const pageMeta = {
   tasks: ["งาน", "งานแยกตามบริษัท", "☷"],
   search: ["ค้นหา", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
   import: ["ซิงก์", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
-  calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"]
+  calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"],
+  platform: ["แพลตฟอร์ม", "ภาษีขายและภาษีซื้อจากแพลตฟอร์ม", "▤"]
 };
 
 const pageContent = document.getElementById("pageContent");
@@ -2560,6 +2561,11 @@ function renderModule(page) {
 
   if (page === "import") {
     renderSyncInfoPage();
+    return;
+  }
+
+  if (page === "platform" && window.AccPlatform) {
+    AccPlatform.render();
     return;
   }
 
