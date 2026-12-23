@@ -31,7 +31,8 @@ const pageMeta = {
   search: ["ค้นหา", "ค้นหางานทุกเดือนด้วยตัวกรอง", "☷"],
   import: ["ซิงก์", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
   calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"],
-  platform: ["แพลตฟอร์ม", "ภาษีขายและภาษีซื้อจากแพลตฟอร์ม", "▤"]
+  platform: ["แพลตฟอร์ม", "ภาษีขายและภาษีซื้อจากแพลตฟอร์ม", "▤"],
+  vat: ["ภาษีมูลค่าเพิ่ม", "กระทบยอด ภ.พ.30 ทั้งปี", "▥"]
 };
 
 const pageContent = document.getElementById("pageContent");
@@ -2566,6 +2567,11 @@ function renderModule(page) {
 
   if (page === "platform" && window.AccPlatform) {
     AccPlatform.render();
+    return;
+  }
+
+  if (page === "vat" && window.AccVat) {
+    AccVat.render();
     return;
   }
 
