@@ -41,6 +41,7 @@ html .pf .pf-fig.on{border-color:var(--gold-light)!important}.pf-fig.on b,.pf-fi
 .pf-foot{display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;font-size:13px}
 .pf-dlg{width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:20px;border:1px solid var(--pf-line);border-radius:14px;background:#181c22;color:var(--text)}
 .pf-dlg::backdrop{background:rgba(0,0,0,.6)}.pf-dlg form{display:grid;gap:12px}.pf-dlg h2,.pf-dlg p{margin:0}.pf-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pf-grid .w{grid-column:1/-1}
+.pf-dlg input[readonly]{opacity:.7;cursor:default}
 @media (max-width:900px){.pf-figs{grid-template-columns:repeat(2,minmax(0,1fr))}.pf-fig:last-child{grid-column:1/-1}}
 @media (max-width:560px){.pf .pf-co,.pf .pf-per{flex:1 1 100%}#pfXls{margin-left:0;width:100%}.pf-side button{padding:8px 11px}.pf-fig b{font-size:18px}.pf-grid{grid-template-columns:1fr}}
 /* ตัวอักษร: ฟอนต์เดียว ข้อมูลน้ำหนักปกติ หนาเฉพาะหัวข้อ (ชุดเดียวกับหน้าภาษีมูลค่าเพิ่ม) */

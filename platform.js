@@ -2,6 +2,7 @@
    ACC TRACKER - หน้า "แพลตฟอร์ม"
    - อ่านรายงานรายวันของ GrabFood (PDF) แล้วสรุปเป็นภาษีขายและภาษีซื้อ (ค่าธรรมเนียม) รายเดือน
    - ใช้รายชื่อบริษัทและงานจาก app.js แบบอ่านอย่างเดียว ไม่เรียก Supabase และไม่แก้ข้อมูลเดิม
+   - หัวรายงาน (ชื่อเต็ม เลขภาษี สาขา ที่อยู่) มาจากแท็บ บริษัท ในชีต ช่องไหนชีตว่างจึงใช้ค่าที่พิมพ์ในหน้านี้
    - ข้อมูลที่อ่านได้เก็บใน IndexedDB ของเบราว์เซอร์นี้ แยกตามบัญชีที่ล็อกอิน ไม่เก็บตัวไฟล์
    - app.js เรียกผ่าน AccPlatform.render() จุดเดียว
    ========================================================= */
@@ -164,6 +165,16 @@ function vatOf() {
 const shopsOf = () => [...new Set(D.grab.map(o => o.shop))].sort();
 const rowsOf = () => D.grab.filter(o => o.date.slice(0, 7) === S.per && (!S.shop || o.shop === S.shop)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.shop < b.shop ? -1 : 1);
 const coName = id => { const c = companies.find(x => String(x.company_id) === String(id)); return c ? getCompanyName(c) : ""; };
+/** ข้อมูลบริษัทจากชีต (ผ่าน companies) */
+function sheetHead() {
+  const c = companies.find(x => String(x.company_id) === S.co) || {}, t = v => String(v ?? "").trim(), br = t(c.branch_no).replace(/\D/g, "");
+  return { name: t(c.full_name), tax: t(c.tax_id).replace(/\D/g, ""), br: br && br.padStart(5, "0"), addr: t(c.address).replace(/\s+/g, " ") };
+}
+/** หัวรายงานที่ใช้จริง: ชีตมาก่อน ช่องที่ชีตว่างใช้ค่าที่พิมพ์ไว้ในเครื่อง */
+function headOf() {
+  const s = sheetHead(), h = D.head;
+  return { name: s.name || coName(S.co), tax: s.tax || h.tax, br: s.br || h.br, addr: s.addr || h.addr };
+}
 
 /* ---------- แสดงผล ---------- */
 const CH = [["all", "ทุกแพลตฟอร์ม"], ["grab", "GrabFood"], ["lm", "LINE MAN"], ["sp", "Shopee"]];
@@ -305,12 +316,15 @@ function editInv(k) {
     const no = $("pi-no").value.trim(); if (no) m[k] = { no, date: $("pi-date").value }; else delete m[k]; await save(); draw();
   });
 }
-function editHead(then) {
-  const h = D.head, v = vatOf();
-  openDlg(`<h2>ข้อมูลหัวรายงานและ VAT</h2><p>${esc(coName(S.co))}</p><div class="pf-grid">${fld("ph-tax", "เลขประจำตัวผู้เสียภาษี 13 หลัก", h.tax, 'inputmode="numeric" maxlength="20"')}${fld("ph-br", "สาขา (สำนักงานใหญ่ใส่ 00000)", h.br, 'inputmode="numeric" maxlength="5" placeholder="00000"')}<label class="w">ที่อยู่สถานประกอบการ<input id="ph-addr" value="${esc(h.addr)}" maxlength="300"></label><label class="w">สถานะ VAT<select id="ph-vat">${opt("", `ดูจากงาน ภ.พ.30 ในระบบ (${v.src === "set" ? "อัตโนมัติ" : v.on ? "จด VAT" : "ไม่จด VAT"})`, h.vat)}${opt("y", "จด VAT", h.vat)}${opt("n", "ไม่จด VAT", h.vat)}</select></label></div>${btns()}`, async () => {
-    const tax = $("ph-tax").value.replace(/\D/g, ""), br = $("ph-br").value.replace(/\D/g, "");
-    if (tax && !taxOK(tax) && $("pfErr").dataset.t !== tax) { $("pfErr").dataset.t = tax; return err(`เลขผู้เสียภาษี ${tax.length !== 13 ? `มี ${tax.length} หลัก ต้องมี 13 หลัก` : "ไม่ผ่านการตรวจหลักสุดท้าย อาจพิมพ์ผิด"} กดบันทึกอีกครั้งถ้าแน่ใจ`); }
-    D.head = { tax, br: br ? br.padStart(5, "0") : "", addr: $("ph-addr").value.trim(), vat: $("ph-vat").value }; await save(); draw(); if (then) setTimeout(then);
+function editHead() {
+  const h = D.head, s = sheetHead(), v = vatOf();
+  // ช่องที่มีในชีตแก้ที่นี่ไม่ได้ เพื่อให้แก้ที่เดียว
+  const from = (k, t, x) => fld("ph-" + k, t + (s[k] ? " (จากชีต)" : ""), s[k] || h[k], s[k] ? "readonly" : x);
+  const old = [["tax", "เลขผู้เสียภาษี"], ["br", "สาขา"], ["addr", "ที่อยู่"]].filter(([k]) => s[k] && h[k] && h[k] !== s[k]).map(([k, t]) => `${t} ${h[k]}`);
+  openDlg(`<h2>ข้อมูลหัวรายงานและ VAT</h2><p>${esc(headOf().name)}</p><p class="v2-muted">ข้อมูลมาจากแท็บ บริษัท ใน Google Sheet${s.name ? "" : " ยังไม่มีชื่อเต็มในชีต จึงใช้ชื่อย่อ"} ช่องที่ชีตยังว่างพิมพ์ที่นี่ได้ และจะเก็บในเบราว์เซอร์นี้เท่านั้น</p>${old.length ? `<p class="pf-bad">เคยพิมพ์ในหน้านี้ไว้ไม่ตรงกับชีต: ${esc(old.join(", "))} ถ้าค่านี้ถูก ให้แก้ในชีต</p>` : ""}<div class="pf-grid">${from("tax", "เลขประจำตัวผู้เสียภาษี 13 หลัก", 'inputmode="numeric" maxlength="20"')}${from("br", "สาขา (สำนักงานใหญ่ใส่ 00000)", 'inputmode="numeric" maxlength="5" placeholder="00000"')}<div class="w">${from("addr", "ที่อยู่สถานประกอบการ", 'maxlength="300"')}</div><label class="w">สถานะ VAT<select id="ph-vat">${opt("", `ดูจากงาน ภ.พ.30 ในระบบ (${v.src === "set" ? "อัตโนมัติ" : v.on ? "จด VAT" : "ไม่จด VAT"})`, h.vat)}${opt("y", "จด VAT", h.vat)}${opt("n", "ไม่จด VAT", h.vat)}</select></label></div>${btns()}`, async () => {
+    const tax = s.tax ? h.tax : $("ph-tax").value.replace(/\D/g, ""), br = s.br ? h.br : $("ph-br").value.replace(/\D/g, "");
+    if (!s.tax && tax && !taxOK(tax) && $("pfErr").dataset.t !== tax) { $("pfErr").dataset.t = tax; return err(`เลขผู้เสียภาษี ${tax.length !== 13 ? `มี ${tax.length} หลัก ต้องมี 13 หลัก` : "ไม่ผ่านการตรวจหลักสุดท้าย อาจพิมพ์ผิด"} กดบันทึกอีกครั้งถ้าแน่ใจ`); }
+    D.head = { tax, br: br ? br.padStart(5, "0") : "", addr: s.addr ? h.addr : $("ph-addr").value.trim(), vat: $("ph-vat").value }; await save(); draw();
   });
 }
 
@@ -319,7 +333,7 @@ function download(name, data, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name.replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 async function book(E) {
-  const vat = vatOf().on, t = calc(rowsOf(), vat, D.inv[S.per] || {}), sale = S.side === "s", W = new E.Workbook(), fmt = '#,##0.00;-#,##0.00;"-"', L = "ABCDEFGHIJKLMN", name = coName(S.co), h = D.head;
+  const vat = vatOf().on, t = calc(rowsOf(), vat, D.inv[S.per] || {}), sale = S.side === "s", W = new E.Workbook(), fmt = '#,##0.00;-#,##0.00;"-"', L = "ABCDEFGHIJKLMN", h = headOf(), name = h.name;
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } }, box = { top: thin, left: thin, bottom: thin, right: thin }, F = (formula, result) => ({ formula, result });
   const mk = (n, w, o) => { const x = W.addWorksheet(n, o); x.columns = w.map(width => ({ width })); return x; };
   const paint = (x, r, k, o = {}) => { for (let i = 1; i <= k; i++) { const e = x.getCell(r, i); e.font = { name: "Arial", size: 10, bold: !!o.bold }; e.border = box; if (o.fill) e.fill = { type: "pattern", pattern: "solid", fgColor: { argb: o.fill } }; if (!o.head && !(o.text || [1]).includes(i)) e.numFmt = fmt; if (o.head) e.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; } };
@@ -347,7 +361,7 @@ async function book(E) {
   return W.xlsx.writeBuffer();
 }
 async function exportXls() {
-  const h = D.head, miss = [!h.tax && "เลขผู้เสียภาษี", !h.br && "สาขา", !h.addr && "ที่อยู่"].filter(Boolean);
+  const h = headOf(), miss = [!sheetHead().name && "ชื่อเต็ม", !h.tax && "เลขผู้เสียภาษี", !h.br && "สาขา", !h.addr && "ที่อยู่"].filter(Boolean);
   if (miss.length && !confirm(`หัวรายงานยังขาด ${miss.join(", ")}\nกดตกลงเพื่อส่งออกแบบเว้นว่าง หรือยกเลิกเพื่อกรอกก่อน`)) return editHead();
   const b = $("pfXls"); b.disabled = true;
   try { await lib("excel"); download(`${S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ"} Grab ${coName(S.co)} ${S.per}.xlsx`, await book(ExcelJS), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); showToast("บันทึก Excel แล้ว"); }
