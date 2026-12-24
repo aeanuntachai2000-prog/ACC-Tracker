@@ -4,9 +4,9 @@
    - อ่านไฟล์คำสั่งซื้อ Shopee (Excel) แล้วสรุปรายได้และลดหนี้รายวัน ส่วนคำนวณอยู่ใน shopee-core.js เก็บเฉพาะยอดรายวัน
    - อ่านใบกำกับภาษี Shopee และใบเสร็จ SPX (PDF) เป็นภาษีซื้อและค่าใช้จ่าย ตัวอ่านอยู่ใน shopee-bills.js
    - อ่านใบกำกับภาษีของ Grab (PDF) เป็นค่าบริการและค่าโฆษณา ตัวอ่านอยู่ใน grab-bills.js มีใบแล้วใช้ยอดในใบแทนยอดประมาณของวันนั้น
-   - ใช้รายชื่อบริษัทและงานจาก app.js แบบอ่านอย่างเดียว ไม่เรียก Supabase และไม่แก้ข้อมูลเดิม
+   - ใช้รายชื่อบริษัทและงานจาก app.js แบบอ่านอย่างเดียว ไม่แก้ข้อมูลเดิม
    - หัวรายงาน (ชื่อเต็ม เลขภาษี สาขา ที่อยู่) มาจากแท็บ บริษัท ในชีต ช่องไหนชีตว่างจึงใช้ค่าที่พิมพ์ในหน้านี้
-   - ข้อมูลที่อ่านได้เก็บใน IndexedDB ของเบราว์เซอร์นี้ แยกตามบัญชีที่ล็อกอิน ไม่เก็บตัวไฟล์
+   - ข้อมูลที่อ่านได้เก็บใน IndexedDB แยกตามบัญชีที่ล็อกอิน และซิงก์กับ Supabase ผ่าน cloud.js ไม่เก็บตัวไฟล์
    - app.js เรียกผ่าน AccPlatform.render() จุดเดียว
    ========================================================= */
 (function () {
@@ -30,7 +30,7 @@ const taxOK = t => /^\d{13}$/.test(t || "") && (11 - [...t].slice(0, 12).reduce(
 const branch = b => !b ? "" : b === "00000" ? "สำนักงานใหญ่" : "สาขาที่ " + b;
 
 /* ---------- เก็บข้อมูลในเครื่อง ---------- */
-let idb = null, opened = null;
+let idb = null, opened = null, ready = null; // ready = โหลดครั้งแรกเสร็จ
 function openDB() {
   return opened = opened || new Promise(ok => {
     try {
@@ -41,18 +41,36 @@ function openDB() {
     } catch (e) { ok(); }
   });
 }
-const kv = (m, ...a) => new Promise(ok => {
-  if (!idb) return ok();
-  try {
-    const q = idb.transaction("kv", m === "get" || m === "getAll" ? "readonly" : "readwrite").objectStore("kv")[m](...a);
-    q.onsuccess = () => ok(q.result); q.onerror = () => { if (m === "put") showToast("บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม"); ok(); };
-  } catch (e) { ok(); }
+let doc = null, cloudText = "", cloudBad = false; // doc = ตัวเก็บและซิงก์จาก cloud.js
+async function kv(m, ...a) {
+  if (!idb) return;
+  if (m === "get") return doc.get(a[0]);
+  if (!await doc.put(a[1], a[0])) showToast("บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม");
+}
+const shared = m => ({ shop: m.shop || {}, spShop: m.spShop || {} }); // ส่วนของ meta ที่ใช้ร่วมกันทุกเครื่อง
+const openDoc = () => AccCloud.open({
+  page: "platform", uid: String(currentUser?.id || "local"), idb,
+  pack: (k, d) => k === "meta" ? shared(d) : d,
+  unpack: (k, r, d) => k === "meta" ? { ...d, ...shared(r) } : r,
+  merge: (k, r, d) => k === "meta" ? { shop: { ...r.shop, ...d.shop }, spShop: { ...r.spShop, ...d.spShop } } : null,
+  blank: (k, d) => k === "meta" ? !Object.keys(d.shop).length && !Object.keys(d.spShop).length : JSON.stringify({ ...blank(), ...d }) === JSON.stringify(blank()),
+  name: k => `แพลตฟอร์ม ${coName(k.slice(3)) || k.slice(3)}`,
+  sum: d => `ยอดรายวัน ${(d.grab?.length || 0) + (d.sp?.length || 0)} แถว เอกสารค่าใช้จ่าย ${(d.bill?.length || 0) + (d.gb?.length || 0)} ใบ`,
+  active: () => !!here(),
+  status: (t, bad) => { cloudText = t; cloudBad = bad; const b = $("pfCloud"); if (b) { b.textContent = t; b.classList.toggle("pf-bad", bad); } },
+  changed: async keys => {
+    if (keys.includes("meta")) { const was = JSON.stringify(shared(meta)); await doc.reload("meta", () => JSON.stringify(shared(meta)) === was, d => Object.assign(meta, shared(d))); }
+    if (!keys.includes("co:" + S.co) || dlg?.open) return;
+    const id = S.co, was = D, text = JSON.stringify(D);
+    await doc.reload("co:" + id, () => S.co === id && D === was && !dlg?.open && JSON.stringify(D) === text, d => { setD(id, d); if (!shopsOf().includes(S.shop)) S.shop = ""; draw(); });
+  }
 });
 const blank = () => ({ grab: [], sp: [], spInfo: {}, bill: [], gb: [], inv: {}, head: { tax: "", br: "", addr: "", vat: "" } });
 let meta = { shop: {}, spShop: {}, co: "", ch: "all", side: "s" }, S = { co: "", per: "", side: "s", ch: "all", shop: "" }, D = blank(), queue = [], notes = [], busy = false, seq = 0;
 const save = () => Promise.all([kv("put", D, "co:" + S.co), saveMeta()]);
 const saveMeta = () => { Object.assign(meta, { co: S.co, ch: S.ch, side: S.side }); return kv("put", meta, "meta"); };
-async function loadCompany(id) { S.co = id; S.shop = ""; const d = await kv("get", "co:" + id), b = blank(); D = d ? { ...b, ...d, head: { ...b.head, ...d.head } } : b; }
+async function loadCompany(id) { S.co = id; S.shop = ""; setD(id, await kv("get", "co:" + id)); }
+function setD(id, d) { const b = blank(); D = d ? { ...b, ...d, head: { ...b.head, ...d.head } } : b; if (d) doc.seen("co:" + id, D); }
 
 /* ---------- อ่าน PDF ของ GrabFood ---------- */
 // ไลบรารีโหลดเฉพาะตอนใช้ ระบุเวอร์ชันและตรวจลายเซ็นไฟล์ทุกครั้ง
@@ -250,7 +268,7 @@ function draw() {
     : onSp ? fig("รายได้" + inc, sp.sale.total.net) + fig("ภาษีขาย", sp.sale.total.vat, sale) + fig("ลดหนี้" + inc, sp.back.total.net) + fig("ภาษีขายที่ลด", sp.back.total.vat, sale) + fig("สุทธิหลังลดหนี้", sp.net)
     : fig("ยอดขาย" + inc, t.sales + x.net) + fig("ภาษีขาย", t.out + x.vat, sale) + fig("ค่าธรรมเนียม" + inc, t.fee + bf.fee) + fig("ภาษีซื้อ", t.inn + bf.vat, !sale) + fig("เงินโอนสุทธิ" + (both || bill.rows.length ? " GrabFood" : ""), t.net);
   $("pf").innerHTML = `
-    <div class="v2-company-head"><h1>แพลตฟอร์ม</h1><span class="v2-muted">รายได้และค่าธรรมเนียมจากแพลตฟอร์ม</span></div>
+    <div class="v2-company-head"><h1>แพลตฟอร์ม</h1><span class="v2-muted">รายได้และค่าธรรมเนียมจากแพลตฟอร์ม</span><button class="pf-link pf-cloud${cloudBad ? " pf-bad" : ""}" id="pfCloud" title="กดเพื่อซิงก์กับฐานข้อมูลอีกครั้ง">${esc(cloudText)}</button></div>
     <div class="pf-bar">
       <label class="pf-co">บริษัท<select id="pfCo">${coOpts(S.co)}</select></label>
       <label class="pf-per">งวด<select id="pfPer">${periods().map(p => opt(p, perName(p) + (seen.has(p) ? " •" : ""), S.per)).join("")}</select></label>
@@ -267,7 +285,7 @@ function draw() {
     ${onSp ? checks(t, vat, sp) : ""}
     ${onSp ? (sale ? spView(sp, vat.on) : billView(bill)) : sale ? saleView(t, vat.on, sp) : gb.length ? gbView(gb) + (t.fees.some(x => !x.real) ? buyView(t, vat.on, bill) : "") : buyView(t, vat.on, bill)}
     ${onSp ? "" : checks(t, vat, sp)}
-    <div class="pf-foot v2-muted"><span>ยอดหน้านี้ไม่ถูกส่งไปที่ ภ.พ.30 Google Sheet หรือฐานข้อมูล เก็บในเบราว์เซอร์นี้เท่านั้น</span>
+    <div class="pf-foot v2-muted"><span>ยอดหน้านี้เก็บในฐานข้อมูล ล็อกอินบัญชีเดิมจากเครื่องไหนก็เห็น ไม่ส่งไปที่ ภ.พ.30 หรือ Google Sheet</span>
       <button class="pf-link" id="pfHead">ข้อมูลหัวรายงานและ VAT</button><button class="pf-link" id="pfBackup">สำรองเป็นไฟล์</button><label class="pf-link">เปิดไฟล์สำรอง<input type="file" id="pfRestore" accept=".json" hidden></label></div>`;
 }
 const empty = n => `<tr><td colspan="${n}" class="pf-empty">งวดนี้ยังไม่มีไฟล์ วาง PDF ด้านบนเพื่อเริ่ม</td></tr>`;
@@ -452,15 +470,15 @@ async function importBills(q, kind = "bills") {
   await save(); draw(); showToast(`นำเข้า${grab ? "ใบกำกับภาษี Grab" : "ค่าใช้จ่าย Shopee"} ${list.length} ใบ${had ? ` แทนที่ของเดิม ${had} ใบ` : ""}`);
 }
 async function deleteBills() {
-  if (!confirm(`ลบค่าใช้จ่าย Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากเบราว์เซอร์นี้`)) return;
+  if (!confirm(`ลบค่าใช้จ่าย Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากระบบ จะหายจากทุกเครื่องที่ใช้บัญชีนี้`)) return;
   const gone = new Set(billRows()); D.bill = D.bill.filter(o => !gone.has(o)); S.shop = ""; await save(); draw();
 }
 async function deleteGb() {
-  if (!confirm(`ลบใบกำกับภาษี Grab ${perName(S.per)} ออกจากเบราว์เซอร์นี้`)) return;
+  if (!confirm(`ลบใบกำกับภาษี Grab ${perName(S.per)} ออกจากระบบ จะหายจากทุกเครื่องที่ใช้บัญชีนี้`)) return;
   const gone = new Set(gbRows()); D.gb = D.gb.filter(o => !gone.has(o)); await save(); draw();
 }
 async function deleteShopee() {
-  if (!confirm(`ลบข้อมูล Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากเบราว์เซอร์นี้`)) return;
+  if (!confirm(`ลบข้อมูล Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากระบบ จะหายจากทุกเครื่องที่ใช้บัญชีนี้`)) return;
   const gone = spRows(); D.sp = D.sp.filter(o => !gone.includes(o)); gone.forEach(o => delete D.spInfo[o.shop + "|" + S.per]); S.shop = ""; await save(); draw();
 }
 async function importCard(q) {
@@ -509,7 +527,7 @@ function editHead() {
   // ช่องที่มีในชีตแก้ที่นี่ไม่ได้ เพื่อให้แก้ที่เดียว
   const from = (k, t, x) => fld("ph-" + k, t + (s[k] ? " (จากชีต)" : ""), s[k] || h[k], s[k] ? "readonly" : x);
   const old = [["tax", "เลขผู้เสียภาษี"], ["br", "สาขา"], ["addr", "ที่อยู่"]].filter(([k]) => s[k] && h[k] && h[k] !== s[k]).map(([k, t]) => `${t} ${h[k]}`);
-  openDlg(`<h2>ข้อมูลหัวรายงานและ VAT</h2><p>${esc(headOf().name)}</p><p class="v2-muted">ข้อมูลมาจากแท็บ บริษัท ใน Google Sheet${s.name ? "" : " ยังไม่มีชื่อเต็มในชีต จึงใช้ชื่อย่อ"} ช่องที่ชีตยังว่างพิมพ์ที่นี่ได้ และจะเก็บในเบราว์เซอร์นี้เท่านั้น</p>${old.length ? `<p class="pf-bad">เคยพิมพ์ในหน้านี้ไว้ไม่ตรงกับชีต: ${esc(old.join(", "))} ถ้าค่านี้ถูก ให้แก้ในชีต</p>` : ""}<div class="pf-grid">${from("tax", "เลขประจำตัวผู้เสียภาษี 13 หลัก", 'inputmode="numeric" maxlength="20"')}${from("br", "สาขา (สำนักงานใหญ่ใส่ 00000)", 'inputmode="numeric" maxlength="5" placeholder="00000"')}<div class="w">${from("addr", "ที่อยู่สถานประกอบการ", 'maxlength="300"')}</div><label class="w">สถานะ VAT<select id="ph-vat">${opt("", `ดูจากงาน ภ.พ.30 ในระบบ (${v.src === "set" ? "อัตโนมัติ" : v.on ? "จด VAT" : "ไม่จด VAT"})`, h.vat)}${opt("y", "จด VAT", h.vat)}${opt("n", "ไม่จด VAT", h.vat)}</select></label></div>${btns()}`, async () => {
+  openDlg(`<h2>ข้อมูลหัวรายงานและ VAT</h2><p>${esc(headOf().name)}</p><p class="v2-muted">ข้อมูลมาจากแท็บ บริษัท ใน Google Sheet${s.name ? "" : " ยังไม่มีชื่อเต็มในชีต จึงใช้ชื่อย่อ"} ช่องที่ชีตยังว่างพิมพ์ที่นี่ได้ และจะเก็บในแอปนี้ ไม่ส่งกลับไปที่ชีต</p>${old.length ? `<p class="pf-bad">เคยพิมพ์ในหน้านี้ไว้ไม่ตรงกับชีต: ${esc(old.join(", "))} ถ้าค่านี้ถูก ให้แก้ในชีต</p>` : ""}<div class="pf-grid">${from("tax", "เลขประจำตัวผู้เสียภาษี 13 หลัก", 'inputmode="numeric" maxlength="20"')}${from("br", "สาขา (สำนักงานใหญ่ใส่ 00000)", 'inputmode="numeric" maxlength="5" placeholder="00000"')}<div class="w">${from("addr", "ที่อยู่สถานประกอบการ", 'maxlength="300"')}</div><label class="w">สถานะ VAT<select id="ph-vat">${opt("", `ดูจากงาน ภ.พ.30 ในระบบ (${v.src === "set" ? "อัตโนมัติ" : v.on ? "จด VAT" : "ไม่จด VAT"})`, h.vat)}${opt("y", "จด VAT", h.vat)}${opt("n", "ไม่จด VAT", h.vat)}</select></label></div>${btns()}`, async () => {
     const tax = s.tax ? h.tax : $("ph-tax").value.replace(/\D/g, ""), br = s.br ? h.br : $("ph-br").value.replace(/\D/g, "");
     if (!s.tax && tax && !taxOK(tax) && $("pfErr").dataset.t !== tax) { $("pfErr").dataset.t = tax; return err(`เลขผู้เสียภาษี ${tax.length !== 13 ? `มี ${tax.length} หลัก ต้องมี 13 หลัก` : "ไม่ผ่านการตรวจหลักสุดท้าย อาจพิมพ์ผิด"} กดบันทึกอีกครั้งถ้าแน่ใจ`); }
     D.head = { tax, br: br ? br.padStart(5, "0") : "", addr: s.addr ? h.addr : $("ph-addr").value.trim(), vat: $("ph-vat").value }; await save(); draw();
@@ -624,7 +642,7 @@ async function restore(file) {
   try {
     const j = JSON.parse(await file.text()), T = (v, n = 300) => String(v ?? "").slice(0, n); if (!j.accPlatform || typeof j.companies !== "object") throw 0;
     const ids = Object.keys(j.companies).filter(coName); if (!ids.length) return showToast("ไม่พบบริษัทในไฟล์ที่ตรงกับในระบบ");
-    if (!confirm(`เปิดไฟล์สำรอง ${ids.length} บริษัท ข้อมูลแพลตฟอร์มเดิมของบริษัทเหล่านี้ในเครื่องจะถูกแทนที่`)) return;
+    if (!confirm(`เปิดไฟล์สำรอง ${ids.length} บริษัท ข้อมูลแพลตฟอร์มเดิมของบริษัทเหล่านี้จะถูกแทนที่ในทุกเครื่อง`)) return;
     for (const id of ids) {
       const s = j.companies[id], d = blank(), H = s.head || {};
       d.grab = (Array.isArray(s.grab) ? s.grab : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date)).map(o => { const x = { shop: T(o.shop), date: o.date, file: T(o.file), orders: +o.orders || 0, ordSum: typeof o.ordSum === "number" ? o.ordSum : null, adsVat: typeof o.adsVat === "number" ? o.adsVat : null }; NUM.forEach(k => x[k] = +o[k] || 0); if (o.manual) x.manual = true; return x; });
@@ -653,7 +671,7 @@ function bind(root) {
     else if (d.pfDel) { queue = queue.filter(q => q.id !== d.pfDel); draw(); }
     else if (d.pfNote) { notes.splice(+d.pfNote, 1); draw(); }
     else if (d.pfShape) { try { await navigator.clipboard.writeText(notes[+d.pfShape].shape); showToast("คัดลอกแล้ว ตรวจว่าไม่มีข้อมูลลูกค้าก่อนส่งต่อ"); } catch (x) { showToast("เบราว์เซอร์ไม่ยอมให้คัดลอก"); } }
-    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfSpDel") deleteShopee(); else if (b.id === "pfBillDel") deleteBills(); else if (b.id === "pfGbDel") deleteGb(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup();
+    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfSpDel") deleteShopee(); else if (b.id === "pfBillDel") deleteBills(); else if (b.id === "pfGbDel") deleteGb(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup(); else if (b.id === "pfCloud") doc.recheck();
   });
   root.addEventListener("change", async e => {
     const t = e.target;
@@ -674,12 +692,14 @@ async function render() {
   currentPage = "platform";
   pageContent.innerHTML = '<div class="v2 v2-more pf" id="pf"></div>'; bind($("pf")); location.hash = "platform";
   if (!companies.length) { $("pf").innerHTML = '<div class="v2-company-head"><h1>แพลตฟอร์ม</h1></div><section class="v2-card pf-card"><p>ยังไม่มีรายชื่อบริษัทในระบบ</p></section>'; return; }
-  if (!opened) {
-    await openDB(); const m = await kv("get", "meta"); if (m) meta = { ...meta, ...m };
+  if (!ready) await (ready = (async () => {
+    await openDB(); doc = openDoc(); if (here()) $("pf").innerHTML = '<p class="v2-muted">กำลังโหลดข้อมูล</p>'; await doc.first(6000);
+    const m = await kv("get", "meta"); if (m) meta = { ...meta, ...m };
     S.side = meta.side === "p" ? "p" : "s"; S.ch = CH.some(c => c[0] === meta.ch) ? meta.ch : "all";
     await loadCompany(coName(meta.co) ? String(meta.co) : String(companies[0].company_id));
     if (!idb) notes.push({ msg: "เบราว์เซอร์นี้เก็บข้อมูลไม่ได้ ข้อมูลจะหายเมื่อปิดหน้า ให้ส่งออก Excel ก่อนปิด" });
-  }
+  })()); else { await ready; doc.sync(); }
+  if (!here()) return;
   // เปิดที่งวดเดียวกับหน้าหลักเสมอ
   const x = getTaxMonth(); S.per = `${x.year - 543}-${p2(x.month)}`; draw();
 }

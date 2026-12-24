@@ -6,7 +6,7 @@
    เปลี่ยน CACHE_VERSION ทุกครั้งที่อัปเดตไฟล์ เพื่อล้าง cache เก่า
    ========================================================= */
 
-const CACHE_VERSION = "acc-tracker-v48";
+const CACHE_VERSION = "acc-tracker-v49";
 
 const APP_SHELL = [
   "./",
@@ -18,6 +18,7 @@ const APP_SHELL = [
   "./shopee-core.js",
   "./shopee-bills.js",
   "./grab-bills.js",
+  "./cloud.js",
   "./platform.js",
   "./platform.css",
   "./vat-core.js",
