@@ -1,7 +1,7 @@
 /* =========================================================
    ACC TRACKER - หน้า "ภาษีมูลค่าเพิ่ม" (กระทบยอด ภ.พ.30 ทั้งปี)
-   - ใช้รายชื่อบริษัทและงวดจาก app.js แบบอ่านอย่างเดียว ไม่เรียก Supabase และไม่แก้ข้อมูลเดิม
-   - ข้อมูลเก็บใน IndexedDB ของเบราว์เซอร์นี้ แยกตามบัญชีที่ล็อกอิน
+   - ใช้รายชื่อบริษัทและงวดจาก app.js แบบอ่านอย่างเดียว ไม่แก้ข้อมูลเดิม
+   - ข้อมูลเก็บใน IndexedDB แยกตามบัญชีที่ล็อกอิน และซิงก์กับ Supabase ผ่าน cloud.js
    - ทั้งหน้าอยู่ใน Shadow DOM ชื่อ id และ CSS จึงไม่ปนกับหน้าอื่น สีตามธีมกำหนดใน vat.css
    - การคำนวณอยู่ใน vat-core.js / app.js เรียกผ่าน AccVat.render() จุดเดียว
    ========================================================= */
@@ -60,11 +60,11 @@ th{font-weight:500}button.pri,#tabs button[aria-selected=true]{font-weight:500}.
 @media(max-width:760px){#bars .m{font-size:11px}#bars button{min-height:170px}}
 
 /* ปรับให้อยู่ในหน้าของ ACC Tracker */
-:host{display:block;max-width:none}#pg{color:var(--ink)}.band{padding:0;margin-top:14px}#note.band{padding:8px 0}#top.band{padding:0;margin:0;gap:12px}#hero{margin:14px 0 0}.tl{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}h1{font-size:20px}
+:host{display:block;max-width:none}#pg{color:var(--ink)}.band{padding:0;margin-top:14px}#note.band{padding:8px 0}#top.band{padding:0;margin:0;gap:12px}#cs{min-height:32px;padding:0;font-size:12.5px}#cs.warn{color:var(--warn)}#cs:empty{display:none}#hero{margin:14px 0 0}.tl{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}h1{font-size:20px}
 #toast{font-size:14px;width:max-content}option{background:#1b1f26;color:#f2f0e9}footer.band{margin-bottom:8px}[hidden]{display:none!important}
 @media(min-width:1180px){h1{font-size:24px}}
 @media(max-width:700px){#toast{bottom:calc(88px + env(safe-area-inset-bottom))}#tabs button{padding:8px 13px}}
-</style><div id="pg"><header class="band" id="top"><div class="tl"><h1>ภาษีมูลค่าเพิ่ม</h1><p class="mut sm">กระทบยอด ภ.พ.30 ทั้งปี และเทียบ GL</p></div>
+</style><div id="pg"><header class="band" id="top"><div class="tl"><h1>ภาษีมูลค่าเพิ่ม</h1><p class="mut sm">กระทบยอด ภ.พ.30 ทั้งปี และเทียบ GL</p><button class="lnk sm" id="cs" title="กดเพื่อซิงก์กับฐานข้อมูลอีกครั้ง"></button></div>
 <div id="who"><label>บริษัท<select id="client"></select></label><label>งวด<select id="per"></select></label><button id="setc">ยอดยกมาและตั้งค่า</button></div></header>
 <div class="band" id="note" hidden><div class="row"><span class="grow" id="noteT"></span></div></div>
 
@@ -73,7 +73,7 @@ th{font-weight:500}button.pri,#tabs button[aria-selected=true]{font-weight:500}.
 <section class="band"><div id="drop"><div class="grow"><strong>ลากรายงานภาษีซื้อ ภาษีขาย และ GL มาวางตรงนี้</strong><span class="mut">วางได้ทั้งปีพร้อมกัน รองรับ Excel, CSV และ PDF ที่ส่งออกจากโปรแกรม (PDF สแกนอ่านไม่ได้)</span></div><button class="pri" id="pick">เลือกไฟล์</button><input type="file" id="file" multiple accept=".xlsx,.xls,.xlsm,.csv,.txt,.pdf" hidden></div><p id="prog" role="status" class="mut" style="margin-top:8px"></p><div id="queue"></div></section>
 
 <main class="band"><div id="tabs" role="tablist"></div><div id="view"></div></main>
-<footer class="band mut sm">ข้อมูลหน้านี้เก็บในเบราว์เซอร์เครื่องนี้ ไม่ส่งไป Google Sheet หรือฐานข้อมูล ตัวเลขเป็นผลช่วยกระทบยอด ผู้ทำบัญชีควรตรวจก่อนยื่นแบบ ไม่รวมเงินเพิ่มและเบี้ยปรับ กำหนดชำระเลื่อนให้เฉพาะเสาร์-อาทิตย์</footer></div><dialog id="dlg"><form id="dform" method="dialog"></form></dialog><div id="toast" role="status" hidden><span></span><button id="undo">เลิกทำ</button></div>
+<footer class="band mut sm">ข้อมูลหน้านี้เก็บในฐานข้อมูล ล็อกอินบัญชีเดิมจากเครื่องไหนก็เห็น ไม่ส่งไป Google Sheet ตัวเลขเป็นผลช่วยกระทบยอด ผู้ทำบัญชีควรตรวจก่อนยื่นแบบ ไม่รวมเงินเพิ่มและเบี้ยปรับ กำหนดชำระเลื่อนให้เฉพาะเสาร์-อาทิตย์</footer></div><dialog id="dlg"><form id="dform" method="dialog"></form></dialog><div id="toast" role="status" hidden><span></span><button id="undo">เลิกทำ</button></div>
 `;
 const thisPer=()=>{const x=getTaxMonth();return `${x.year-543}-${String(x.month).padStart(2,'0')}`};
 const C=window.VatCore,$=i=>root.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -82,13 +82,27 @@ const uid=()=>Math.random().toString(36).slice(2,10),now=()=>{const d=new Date()
 const be=d=>d?d.replace(/^(\d+)-(\d+)-(\d+)$/,(_,y,m,x)=>`${x}/${m}/${+y+543}`):'';
 const KIND={'7':'7%','0':'0%','e':'ยกเว้น','?':'ไม่มีภาษี (ยังไม่เลือก)','n':'ไม่มี VAT'};
 const opt=(v,t,s)=>`<option value="${esc(v)}"${String(v)===String(s??'')?' selected':''}>${esc(t)}</option>`;
-// ---- storage: this browser only
+// ---- storage: IndexedDB + ซิงก์ผ่าน cloud.js
 let idb=null,uid0=null;const open=u=>new Promise(r=>{try{const q=indexedDB.open('acc-vat-'+u,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null);q.onblocked=()=>r(null)}catch{r(null)}});
-const kv=(m,...a)=>new Promise(r=>{if(!idb)return r();try{const q=idb.transaction('kv',m==='get'?'readonly':'readwrite').objectStore('kv')[m](...a);q.onsuccess=()=>r(q.result);q.onerror=()=>{if(m==='put')toast('บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม');r()}}catch{r()}});
+let doc=null;const kv=async(m,...a)=>{if(!idb)return;if(m==='get')return doc.get(a[0]);if(!await doc.put(a[1],a[0]))toast('บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม')};
+const plain=d=>JSON.stringify(Object.assign(blankC('',''),d,{id:'',name:'',start:''}));
+const typing=()=>$('dlg').open||/^(INPUT|TEXTAREA)$/.test(root.activeElement?.tagName||'')&&root.activeElement.type!=='checkbox';
+const openDoc=u=>AccCloud.open({page:'vat',uid:u,idb,
+ pack:(k,d)=>k==='meta'?{tpl:d.tpl||{}}:d,unpack:(k,r,d)=>k==='meta'?{...d,tpl:r.tpl||{}}:r,merge:(k,r,d)=>k==='meta'?{tpl:{...r.tpl,...d.tpl}}:null,
+ blank:(k,d)=>k==='meta'?!Object.keys(d.tpl).length:plain(d)===plain({}),
+ name:k=>`ภาษีมูลค่าเพิ่ม ${companies.find(x=>String(x.company_id)===k.slice(2))?.company_name||k.slice(2)}`,
+ sum:d=>`${d.rows?.length||0} รายการ จาก ${d.files?.length||0} รายงาน${d.gl?.rows?.length?` และ GL ${d.gl.rows.length} แถว`:''}`,
+ active:()=>currentPage==='vat'&&pageContent.contains(host),
+ status:(t,bad)=>{$('cs').textContent=t;$('cs').classList.toggle('warn',bad)},
+ changed:async keys=>{if(uid0!==u)return;
+  if(keys.includes('meta')){const was=JSON.stringify(meta.tpl);await doc.reload('meta',()=>JSON.stringify(meta.tpl)===was,d=>meta.tpl=d.tpl||{})}
+  if(!c||st||typing()||!keys.includes('c:'+c.id))return;const x=c,was=JSON.stringify(c);
+  await doc.reload('c:'+x.id,()=>c===x&&!st&&!typing()&&JSON.stringify(c)===was,d=>{setC(x.id,x.name,d);hist=[];render();drawQ()})}});
+const setC=(k,name,d)=>{c=Object.assign(blankC(k,name),d,{id:k,name});doc?.seen('c:'+k,c)};
 let rc={},gm=[],gf={s:'',p:''};let meta={cur:'',tpl:{}},c=null,ms=[],iss=[],sel='',tab='year',queue=[],hist=[],flt={q:'',t:'',p:'',ids:null,page:0},showDone=false,dl={save:async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}};
 const blankC=(id,name)=>({id,name,tax:'',start:thisPer().slice(0,4)+'-01',open:0,online:true,ext:'2027-01-31',tol:1,rows:[],files:[],recon:{},done:{},refund:{},gl:null,rev:null,revNote:''});
 const pushH=()=>{hist.push(JSON.stringify(c));if(hist.length>15)hist.shift()};
-let st;const save=()=>{clearTimeout(st);const x=c;st=setTimeout(()=>{kv('put',x,'c:'+x.id);kv('put',meta,'meta')},250)};
+let st=0;const save=()=>{clearTimeout(st);const x=c;st=setTimeout(()=>{st=0;kv('put',x,'c:'+x.id);kv('put',meta,'meta')},250)};
 function toast(t,undo){const e=$('toast');e.firstElementChild.textContent=t;$('undo').hidden=!undo;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,undo?9000:5000)}
 function change(fn,msg){pushH();fn();save();render();if(msg)toast(msg,true)}
 $('undo').onclick=()=>{const h=hist.pop();if(!h)return;c=JSON.parse(h);save();render();toast('ย้อนกลับแล้ว')};
@@ -183,7 +197,7 @@ function edit(id){const e=c.rows.find(r=>r.id===id);if(!e)return;dlg(`<h2>${e.ty
  const d=$('e-d').value.trim(),dd=d?C.dat(d):'',b=C.num($('e-b').value),v=C.num($('e-v').value);if(dd===null||b===null||v===null){$('e-err').textContent=dd===null?'วันที่ไม่ถูกต้อง เช่น 25/12/2569':'ยอดเงินต้องเป็นตัวเลข';return false}
  change(()=>Object.assign(c.rows.find(r=>r.id===id),{date:dd,doc:$('e-n').value.trim(),party:$('e-p').value.trim(),base:b,vat:v,per:$('e-m').value,kind:$('e-k').value,...(e.type==='p'?{claim:$('e-c').checked}:{})}),'บันทึกแล้ว')})}
 function settings(){const x=c,[y,m]=x.start.split('-').map(Number),Y=[];for(let i=y-3;i<=y+2;i++)Y.push(i);
- dlg(`<h2>ยอดยกมาและตั้งค่า</h2><div class="fg"><p class="w">${esc(x.name)}</p>${fld('s-o','ภาษีชำระเกินยกมา ณ งวดแรก',f(x.open),0,'inputmode="decimal"')}${fld('s-t','เลขประจำตัวผู้เสียภาษี (ไม่บังคับ)',x.tax,0,'inputmode="numeric"')}<label class="f">งวดแรก เดือน<select id="s-m">${C.FULL.map((t,i)=>opt(i+1,t,m)).join('')}</select></label><label class="f">ปี<select id="s-y">${Y.map(i=>opt(i,i+543,y)).join('')}</select></label><label class="f">วิธียื่นแบบ<select id="s-e">${opt('1','ออนไลน์ (วันที่ 23)',x.online?'1':'')}${opt('','กระดาษ (วันที่ 15)',x.online?'1':'')}</select></label>${fld('s-x','สิทธิวันที่ 23 มีผลถึง',be(x.ext))}${fld('s-l','ผลต่างที่ยอมรับได้ (บาท)',x.tol,0,'inputmode="decimal"')}<p class="mut sm w">ประกาศขยายเวลายื่นออนไลน์ปัจจุบันถึง 31 ม.ค. 2570 แบบที่ครบกำหนดหลังจากนั้นโปรแกรมใช้วันที่ 15 จนกว่าจะแก้วันที่นี้</p></div><p id="s-err" class="red" role="alert"></p>${btns('')}<hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><div class="row"><button type="button" id="bk">สำรองบริษัทนี้เป็นไฟล์</button><button type="button" id="rs">เปิดไฟล์สำรอง</button></div><p class="mut sm" style="margin-top:8px">ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ควรสำรองเป็นไฟล์เป็นระยะ</p>`,k=>{
+ dlg(`<h2>ยอดยกมาและตั้งค่า</h2><div class="fg"><p class="w">${esc(x.name)}</p>${fld('s-o','ภาษีชำระเกินยกมา ณ งวดแรก',f(x.open),0,'inputmode="decimal"')}${fld('s-t','เลขประจำตัวผู้เสียภาษี (ไม่บังคับ)',x.tax,0,'inputmode="numeric"')}<label class="f">งวดแรก เดือน<select id="s-m">${C.FULL.map((t,i)=>opt(i+1,t,m)).join('')}</select></label><label class="f">ปี<select id="s-y">${Y.map(i=>opt(i,i+543,y)).join('')}</select></label><label class="f">วิธียื่นแบบ<select id="s-e">${opt('1','ออนไลน์ (วันที่ 23)',x.online?'1':'')}${opt('','กระดาษ (วันที่ 15)',x.online?'1':'')}</select></label>${fld('s-x','สิทธิวันที่ 23 มีผลถึง',be(x.ext))}${fld('s-l','ผลต่างที่ยอมรับได้ (บาท)',x.tol,0,'inputmode="decimal"')}<p class="mut sm w">ประกาศขยายเวลายื่นออนไลน์ปัจจุบันถึง 31 ม.ค. 2570 แบบที่ครบกำหนดหลังจากนั้นโปรแกรมใช้วันที่ 15 จนกว่าจะแก้วันที่นี้</p></div><p id="s-err" class="red" role="alert"></p>${btns('')}<hr style="border:0;border-top:1px solid var(--line);margin:18px 0"><div class="row"><button type="button" id="bk">สำรองบริษัทนี้เป็นไฟล์</button><button type="button" id="rs">เปิดไฟล์สำรอง</button></div><p class="mut sm" style="margin-top:8px">ข้อมูลเก็บในฐานข้อมูลและในเครื่องนี้ สำรองเป็นไฟล์เพิ่มได้</p>`,k=>{
   const o=C.num($('s-o').value||'0'),ext=C.dat($('s-x').value),tol=C.num($('s-l').value);if(o===null||!ext||tol===null){$('s-err').textContent='ตรวจยอดเงินและวันที่อีกครั้ง';return false}
   const v={open:o,tax:$('s-t').value.replace(/[\s-]/g,''),start:`${$('s-y').value}-${$('s-m').value.padStart(2,'0')}`,online:!!$('s-e').value,ext,tol};
   change(()=>{Object.assign(c,v)},'บันทึกแล้ว')})}
@@ -192,8 +206,8 @@ $('dlg').addEventListener('click',async e=>{if(e.target.id==='bk')await put(fnam
  const og=old.gl;if(og&&Array.isArray(og.rows)){n.gl={acc:{},rows:[]};for(const k in og.acc||{}){const a=og.acc[k];if(C.ROLES[a.role])n.gl.acc[T(k)]={name:T(a.name),role:a.role,cov:(a.cov||[]).filter(x=>Array.isArray(x)&&x.every(p=>/^\d{4}-\d\d$/.test(p)))}}n.gl.rows=og.rows.filter(e=>n.gl.acc[e.a]&&C.dat(T(e.date))).map(e=>({id:uid(),a:T(e.a),date:C.dat(T(e.date)),doc:T(e.doc),text:T(e.text),dr:+e.dr||0,cr:+e.cr||0,...(typeof e.use==='boolean'?{use:e.use}:{})}))}
  const ids={};n.rows=old.rows.map(r=>({id:ids[r.id]=uid(),src:map[r.src]||'',row:+r.row||0,type:r.type==='s'?'s':'p',date:C.dat(T(r.date))||'',doc:T(r.doc),party:T(r.party),tax:T(r.tax),base:+r.base||0,vat:+r.vat||0,kind:KIND[r.kind]?r.kind:'7',per:/^\d{4}-\d\d$/.test(r.per)?r.per:'',claim:r.claim!==false}));
  n.done=Object.fromEntries(Object.keys(n.done).map(k=>{const q=k.split(':');if(ids[q[1]])q[1]=ids[q[1]];return[q.join(':'),1]}));n.tax=n.tax||c.tax;if(c.rows.length&&!confirm(`แทนที่ข้อมูล VAT เดิมของ ${c.name} ด้วยไฟล์สำรองของ ${T(old.name)||'ไม่ระบุชื่อ'} ใช่ไหม`))return;pushH();c=n;sel='';save();render();$('dlg').close();toast('เปิดไฟล์สำรองให้บริษัทนี้แล้ว',true)}catch(x){$('s-err').textContent='ไฟล์นี้ไม่ใช่ไฟล์สำรองของโปรแกรม'}};i.click()}});
-$('setc').onclick=()=>settings();$('client').onchange=e=>load(e.target.value);
-async function load(id){clearTimeout(st);if(c)await kv('put',c,'c:'+c.id);const co=companies.find(x=>String(x.company_id)===String(id))||companies[0],k=String(co.company_id),x=await kv('get','c:'+k);c=Object.assign(blankC(k,co.company_name),x,{id:k,name:co.company_name});meta.cur=k;hist=[];sel=thisPer();queue=[];$('prog').textContent='';flt={q:'',t:'',p:'',ids:null,page:0};gf={s:'',p:''};kv('put',meta,'meta');render();drawQ()}
+$('cs').onclick=()=>doc?.recheck();$('setc').onclick=()=>settings();$('client').onchange=e=>load(e.target.value);
+async function load(id){clearTimeout(st);st=0;if(c)await kv('put',c,'c:'+c.id);const co=companies.find(x=>String(x.company_id)===String(id))||companies[0],k=String(co.company_id),x=await kv('get','c:'+k);setC(k,co.company_name,x);meta.cur=k;hist=[];sel=thisPer();queue=[];$('prog').textContent='';flt={q:'',t:'',p:'',ids:null,page:0};gf={s:'',p:''};kv('put',meta,'meta');render();drawQ()}
 // ---- output
 const fname=t=>`${t} ${c.name.replace(/[^\p{L}\p{M}\p{N} ._-]/gu,'').trim()} ${C.label(ms[0].p).replace(/\./g,'')}-${C.label(ms[11].p).replace(/\./g,'')}`;
 async function put(filename,data){try{await dl.save({filename,data});toast('บันทึกไฟล์แล้ว')}catch(e){if(e.code!=='declined')toast('บันทึกไฟล์ไม่ได้ในหน้าต่างนี้ ลองเปิดในเบราว์เซอร์')}}
@@ -225,9 +239,10 @@ P.onchange=()=>B.querySelector(`[data-p="${P.value}"]`).click(),P.focus();new Mu
 async function render0(){currentPage='vat';location.hash='vat';
  if(!companies.length){pageContent.innerHTML='<div class="v2 v2-more"><div class="v2-company-head"><h1>ภาษีมูลค่าเพิ่ม</h1></div><section class="v2-card" style="padding:14px 16px">ยังไม่มีรายชื่อบริษัทในระบบ</section></div>';return}
  const stay=pageContent.contains(host),u=String(currentUser?.id||'local');if(!stay){host.style.visibility=c&&uid0===u?'':'hidden';pageContent.replaceChildren(host)}
- if(uid0!==u){uid0=u;c=null;meta={cur:'',tpl:{}};idb?.close();idb=await open(u);const m=await kv('get','meta');if(m)meta={...meta,...m};await load(meta.cur)}
+ if(uid0!==u){uid0=u;c=null;meta={cur:'',tpl:{}};doc?.close();idb?.close();idb=await open(u);doc=openDoc(u);$('cs').textContent='กำลังโหลดข้อมูล';host.style.visibility='';$('pg').style.visibility='hidden';await doc.first(6000);$('pg').style.visibility='';const m=await kv('get','meta');if(m)meta={...meta,...m};await load(meta.cur)}
  else if(!stay&&c){if(!companies.some(x=>String(x.company_id)===c.id))await load('');else{sel=thisPer();render()}}
  else if(c)render();
+ if(uid0===u&&c)doc?.sync();
  host.style.visibility=''}
 addEventListener('pagehide',()=>{if(c)kv('put',c,'c:'+c.id)});
 window.AccVat={render:render0,_test:{state:()=>({c,ms,rc,gm,meta})}};

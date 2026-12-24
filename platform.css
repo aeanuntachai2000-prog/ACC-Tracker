@@ -50,3 +50,4 @@ html .pf .pf-fig.on{border-color:var(--gold-light)!important}.pf-fig.on b,.pf-fi
 @media (min-width:1001px){.pf select,.pf .pf-bar input,.pf-dlg select,.pf-dlg input{font-size:14px;min-height:44px}.pf-bar>.pf-btn{min-height:44px}.pf-side b,.pf-card h2,.pf-dlg h2,.pf-drop b{font-size:15.5px}.pf-side button{min-height:54px}.pf-bar label,.pf-grid label,.pf-side span,.pf-fig span,.pf-drop small,.pf thead th{font-size:12.5px}.pf-fig b{font-size:20px}.pf th,.pf td{padding:7px 10px}}
 /* จอมือถือเตี้ย: เมนูยาวขึ้นสองรายการ ให้เลื่อนถึงธีมและออกจากระบบได้ ไม่ค้างใต้แถบล่าง */
 @media (max-width:700px) and (max-height:820px){.app-shell .sidebar{overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(92px + env(safe-area-inset-bottom))}}
+.pf-cloud:empty{display:none}.pf-cloud{font-size:12.5px}
