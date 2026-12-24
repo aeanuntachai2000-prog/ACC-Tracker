@@ -419,7 +419,7 @@ async function book(E, part) {
     // แบบเดียวกับรายงานที่ผู้ใช้ทำเอง: ครบทุกวันของเดือน แล้วสรุปรวม VAT และก่อน VAT ท้ายตาราง
     const T = part === "ลดหนี้" ? sp.back : sp.sale, a = mk(part, [18, 18, 28, 26, 18, 18, 14], { ...page, views: [] }), n = T.days.length, e = 6 + n, q = e + 1, t = T.total, ex = v => vat ? v / 1.07 : v;
     const row = (r, vals, bold, fill, first) => { a.getRow(r).values = vals; paint(a, r, 7, { bold, fill }); for (let i = 1; i <= 7; i++) { const c = a.getCell(r, i); c.alignment = { horizontal: i > 1 ? "right" : first, vertical: "middle" }; if (i > 1) c.numFmt = nf; } };
-    title(a, 7, "รายงานภาษีขาย (Shopee)" + (shop ? " " + shop : ""), 1);
+    title(a, 7, "รายงานภาษีขาย (Shopee)" + (shop ? " " + shop : "") + (part === "ลดหนี้" ? " - ลดหนี้" : ""), 1);
     a.getRow(6).values = ["วันที่ทำการสั่งซื้อ", "ราคาขายสุทธิ", "โค้ดส่วนลดชำระโดยผู้ขาย", "ค่าจัดส่งที่ชำระโดยผู้ซื้อ", "ยอดเงินสุทธิ", "มูลค่าสินค้า", "Vat"]; paint(a, 6, 7, HEAD); a.getRow(6).height = 22;
     T.days.forEach((o, i) => { const r = 7 + i; row(r, [dmy(o.date), o.sale, o.code, o.ship, F(`B${r}-C${r}+D${r}`, o.net), F(vat ? `E${r}/1.07` : `E${r}`, o.base), F(`E${r}-F${r}`, o.vat)], false, "", "center"); });
     row(q, ["", ...[t.sale, t.code, t.ship, t.net, t.base, t.vat].map((v, i) => F(`SUM(${L[i + 1]}7:${L[i + 1]}${e})`, v))], true, "FFD9E2F3", "left");

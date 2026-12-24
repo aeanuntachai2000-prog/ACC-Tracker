@@ -2,14 +2,16 @@
    ACC TRACKER - ตัวอ่านไฟล์คำสั่งซื้อ Shopee (Seller Centre > ส่งออกคำสั่งซื้อ .xls/.xlsx)
    ส่วนคำนวณล้วน ไม่ยุ่งกับหน้าจอ ไม่เรียกฐานข้อมูล platform.js เป็นผู้เรียก
    วิธีคิดที่ตกลงกันไว้:
-   - รายได้  = ออเดอร์ที่ "วันที่ทำการสั่งซื้อ" อยู่ในงวด และสถานะ "สำเร็จแล้ว" รวมราคาขายสุทธิทุกบรรทัด
+   - รายได้  = ออเดอร์ที่ "วันที่ทำการสั่งซื้อ" อยู่ในงวด และสำเร็จแล้ว รวมราคาขายสุทธิทุกบรรทัด
+     สำเร็จแล้ว = สถานะ "สำเร็จแล้ว" หรือสถานะ "จัดส่งสำเร็จแล้ว" ที่มีเวลาที่ทำการสั่งซื้อสำเร็จ (พบในออเดอร์ที่คืนสินค้า)
    - ลดหนี้  = บรรทัดในกลุ่มเดียวกันที่สถานะการคืนเป็นหนึ่งใน RETURNED ใช้ยอดเต็มบรรทัด
    - ค่าส่งและโค้ดส่วนลดผู้ขายเป็นยอดของทั้งออเดอร์ที่ไฟล์พิมพ์ซ้ำทุกบรรทัด จึงนับออเดอร์ละครั้ง
    ไม่เก็บชื่อ ที่อยู่ หรือข้อมูลผู้ซื้อออกจากไฟล์
    ========================================================= */
 (function (root) {
 "use strict";
-const DONE = "สำเร็จแล้ว";
+const DONE = "สำเร็จแล้ว", DELIVERED = "จัดส่งสำเร็จแล้ว";
+const completed = o => o.status === DONE || (o.status === DELIVERED && !!o.done);
 const RETURNED = ["คำขอได้รับการยอมรับแล้ว", "ข้อพิพาทได้รับการตัดสินแล้ว"];
 const COL = {
   no: "หมายเลขคำสั่งซื้อ", status: "สถานะการสั่งซื้อ", ret: "สถานะการคืนเงินหรือคืนสินค้า", date: "วันที่ทำการสั่งซื้อ",
@@ -58,7 +60,7 @@ function merge(into, more) {
 
 /** จำนวนออเดอร์ที่สำเร็จแยกตามเดือนที่สั่ง */
 function months(orders) {
-  const m = {}; for (const o of orders.values()) if (o.status === DONE) { const p = o.date.slice(0, 7); m[p] = (m[p] || 0) + 1; }
+  const m = {}; for (const o of orders.values()) if (completed(o)) { const p = o.date.slice(0, 7); m[p] = (m[p] || 0) + 1; }
   return m;
 }
 
@@ -68,7 +70,7 @@ function build(orders, per) {
   for (const o of orders.values()) {
     if (o.done > info.maxDone) info.maxDone = o.done;
     if (o.date.slice(0, 7) !== per) continue;
-    if (o.status !== DONE) { if (!o.status.startsWith("ยกเลิก")) info.open++; continue; }
+    if (!completed(o)) { if (!o.status.startsWith("ยกเลิก")) info.open++; continue; }
     if (o.other.length) info.other++;
     const d = D[o.date] = D[o.date] || { date: o.date, orders: 0, sale: 0, code: 0, ship: 0, rOrders: 0, rSale: 0, rCode: 0, rShip: 0 };
     d.orders++; d.sale += o.sale; d.code += o.code; d.ship += o.ship;
