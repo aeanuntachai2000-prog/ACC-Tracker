@@ -1,6 +1,7 @@
 /* =========================================================
    ACC TRACKER - หน้า "แพลตฟอร์ม"
    - อ่านรายงานรายวันของ GrabFood (PDF) แล้วสรุปเป็นภาษีขายและภาษีซื้อ (ค่าธรรมเนียม) รายเดือน
+   - อ่านไฟล์คำสั่งซื้อ Shopee (Excel) แล้วสรุปรายได้และลดหนี้รายวัน ส่วนคำนวณอยู่ใน shopee-core.js เก็บเฉพาะยอดรายวัน
    - ใช้รายชื่อบริษัทและงานจาก app.js แบบอ่านอย่างเดียว ไม่เรียก Supabase และไม่แก้ข้อมูลเดิม
    - หัวรายงาน (ชื่อเต็ม เลขภาษี สาขา ที่อยู่) มาจากแท็บ บริษัท ในชีต ช่องไหนชีตว่างจึงใช้ค่าที่พิมพ์ในหน้านี้
    - ข้อมูลที่อ่านได้เก็บใน IndexedDB ของเบราว์เซอร์นี้ แยกตามบัญชีที่ล็อกอิน ไม่เก็บตัวไฟล์
@@ -45,8 +46,8 @@ const kv = (m, ...a) => new Promise(ok => {
     q.onsuccess = () => ok(q.result); q.onerror = () => { if (m === "put") showToast("บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม"); ok(); };
   } catch (e) { ok(); }
 });
-const blank = () => ({ grab: [], inv: {}, head: { tax: "", br: "", addr: "", vat: "" } });
-let meta = { shop: {}, co: "", ch: "all", side: "s" }, S = { co: "", per: "", side: "s", ch: "all", shop: "" }, D = blank(), queue = [], notes = [], busy = false, seq = 0;
+const blank = () => ({ grab: [], sp: [], spInfo: {}, inv: {}, head: { tax: "", br: "", addr: "", vat: "" } });
+let meta = { shop: {}, spShop: {}, co: "", ch: "all", side: "s" }, S = { co: "", per: "", side: "s", ch: "all", shop: "" }, D = blank(), queue = [], notes = [], busy = false, seq = 0;
 const save = () => Promise.all([kv("put", D, "co:" + S.co), saveMeta()]);
 const saveMeta = () => { Object.assign(meta, { co: S.co, ch: S.ch, side: S.side }); return kv("put", meta, "meta"); };
 async function loadCompany(id) { S.co = id; S.shop = ""; const d = await kv("get", "co:" + id), b = blank(); D = d ? { ...b, ...d, head: { ...b.head, ...d.head } } : b; }
@@ -162,7 +163,20 @@ function vatOf() {
   const t = tasks.filter(x => String(x.company_id) === S.co && String(x.task_type).includes("ภ.พ.30"));
   return !t.length ? { on: true, src: "none" } : { on: t.some(x => x.status !== "ไม่เกี่ยวข้อง"), src: "task" };
 }
-const shopsOf = () => [...new Set(D.grab.map(o => o.shop))].sort();
+const shopsOf = () => [...new Set([...(S.ch === "sp" ? [] : D.grab), ...(S.ch === "grab" ? [] : D.sp)].map(o => o.shop))].sort();
+/* Shopee: D.sp เก็บยอดรายวันต่อร้าน D.spInfo["ร้าน|งวด"] เก็บข้อมูลไว้ตรวจว่าไฟล์ครบเดือน */
+const SP = "Shopee", spRows = () => D.sp.filter(o => o.date.slice(0, 7) === S.per && (!S.shop || o.shop === S.shop));
+function calcSp(vat) {
+  const rows = spRows(), sale = ShopeeCore.table(rows, S.per, vat, ""), back = ShopeeCore.table(rows, S.per, vat, "r"), a = sale.total, b = back.total;
+  return { rows, sale, back, shops: [...new Set(rows.map(o => o.shop))].sort(), net: r2(a.net - b.net), base: a.base - b.base, vat: a.vat - b.vat };
+}
+/** คำเตือนของร้านหนึ่งในงวดหนึ่ง ใช้ทั้งตอนก่อนนำเข้าและหลังนำเข้า */
+const spWarn = (rows, info, per) => {
+  const out = ShopeeCore.gaps(rows, info, per, today());
+  if (info.other) out.push(`มี ${info.other} ออเดอร์ที่มีสถานะการคืนแบบอื่น ยังไม่นับเป็นลดหนี้`);
+  if (rows.some(o => o.code)) out.push("มีโค้ดส่วนลดที่ผู้ขายจ่าย ระบบหักจากยอดเงินสุทธิออเดอร์ละครั้ง ตรวจยอดนี้กับ Shopee ก่อนใช้");
+  return out;
+};
 const rowsOf = () => D.grab.filter(o => o.date.slice(0, 7) === S.per && (!S.shop || o.shop === S.shop)).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : a.shop < b.shop ? -1 : 1);
 const coName = id => { const c = companies.find(x => String(x.company_id) === String(id)); return c ? getCompanyName(c) : ""; };
 /** ข้อมูลบริษัทจากชีต (ผ่าน companies) */
@@ -181,7 +195,7 @@ const CH = [["all", "ทุกแพลตฟอร์ม"], ["grab", "GrabFood"
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? " selected" : ""}>${esc(t)}</option>`;
 const coOpts = sel => companies.map(c => opt(c.company_id, `${getCompanyName(c)}`, sel)).join("");
 function periods() {
-  const s = new Set([S.per, ...D.grab.map(o => o.date.slice(0, 7))]), n = new Date();
+  const s = new Set([S.per, ...[...D.grab, ...D.sp].map(o => o.date.slice(0, 7))]), n = new Date();
   for (let i = 0; i < 18; i++) { const d = new Date(n.getFullYear(), n.getMonth() - i, 1); s.add(`${d.getFullYear()}-${p2(d.getMonth() + 1)}`); }
   return [...s].sort().reverse();
 }
@@ -189,42 +203,56 @@ const here = () => currentPage === "platform" && $("pf");
 
 function draw() {
   if (!here()) return;
-  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}), sale = S.side === "s", soon = S.ch === "lm" || S.ch === "sp", shops = shopsOf();
-  const seen = new Set(D.grab.map(o => o.date.slice(0, 7)));
+  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}), sale = S.side === "s", soon = S.ch === "lm", shops = shopsOf(), sp = calcSp(vat.on), onSp = S.ch === "sp", both = S.ch === "all" && sp.rows.length;
+  const seen = new Set([...D.grab, ...D.sp].map(o => o.date.slice(0, 7)));
   const fig = (a, v, on) => `<div class="v2-card pf-fig${on ? " on" : ""}"><span>${a}</span><b>${soon ? "–" : f(v)}</b></div>`;
+  const inc = vat.on ? "รวม VAT" : "", x = both ? sp : { net: 0, vat: 0 }, canExport = soon ? 0 : onSp ? sale && sp.rows.length : t.rows.length || (sale && both);
+  const figs = onSp
+    ? fig("รายได้" + inc, sp.sale.total.net) + fig("ภาษีขาย", sp.sale.total.vat, sale) + fig("ลดหนี้" + inc, sp.back.total.net) + fig("ภาษีขายที่ลด", sp.back.total.vat, sale) + fig("สุทธิหลังลดหนี้", sp.net)
+    : fig("ยอดขาย" + inc, t.sales + x.net) + fig("ภาษีขาย", t.out + x.vat, sale) + fig("ค่าธรรมเนียม" + inc, t.fee) + fig("ภาษีซื้อ", t.inn, !sale) + fig("เงินโอนสุทธิ" + (both ? " GrabFood" : ""), t.net);
   $("pf").innerHTML = `
     <div class="v2-company-head"><h1>แพลตฟอร์ม</h1><span class="v2-muted">รายได้และค่าธรรมเนียมจากแพลตฟอร์ม</span></div>
     <div class="pf-bar">
       <label class="pf-co">บริษัท<select id="pfCo">${coOpts(S.co)}</select></label>
       <label class="pf-per">งวด<select id="pfPer">${periods().map(p => opt(p, perName(p) + (seen.has(p) ? " •" : ""), S.per)).join("")}</select></label>
-      <button class="pf-btn main" id="pfXls"${t.rows.length && !soon ? "" : " disabled"}>ส่งออกรายงาน${sale ? "ภาษีขาย" : "ภาษีซื้อ"}</button>
+      <button class="pf-btn main" id="pfXls"${canExport ? "" : " disabled"}>ส่งออกรายงาน${!sale ? "ภาษีซื้อ" : onSp ? "รายได้และลดหนี้" : "ภาษีขาย"}</button>
     </div>
     <div class="pf-side" role="group" aria-label="เลือกภาษีขายหรือภาษีซื้อ">
       <button data-pf-side="s" aria-pressed="${sale}"><b>ภาษีขาย</b><span>ยอดขายผ่านแพลตฟอร์ม</span></button>
       <button data-pf-side="p" aria-pressed="${!sale}"><b>ภาษีซื้อ</b><span>ค่าธรรมเนียมที่แพลตฟอร์มเก็บ</span></button>
     </div>
-    <div class="pf-figs">${fig(vat.on ? "ยอดขายรวม VAT" : "ยอดขาย", t.sales)}${fig("ภาษีขาย", t.out, sale)}${fig(vat.on ? "ค่าธรรมเนียมรวม VAT" : "ค่าธรรมเนียม", t.fee)}${fig("ภาษีซื้อ", t.inn, !sale)}${fig("เงินโอนสุทธิ", t.net)}</div>
-    <label class="pf-drop" id="pfDrop"><input type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv" multiple><span><b id="pfDropT">ลากไฟล์จากแพลตฟอร์มมาวาง หรือกดเพื่อเลือกไฟล์</b><small id="pfDropS">วางปนกันได้หลายไฟล์ ตอนนี้อ่านได้เฉพาะ PDF รายงานรายวันของ GrabFood</small></span></label>
+    <div class="pf-figs">${figs}</div>
+    <label class="pf-drop" id="pfDrop"><input type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv" multiple><span><b id="pfDropT">ลากไฟล์จากแพลตฟอร์มมาวาง หรือกดเพื่อเลือกไฟล์</b><small id="pfDropS">วางปนกันได้หลายไฟล์ ตอนนี้อ่านได้ PDF รายงานรายวันของ GrabFood และ Excel คำสั่งซื้อของ Shopee</small></span></label>
     <div id="pfQueue">${queue.map(card).join("")}${notes.map((n, i) => `<div class="pf-note bad"><span>${esc(n.msg)}</span>${n.shape ? `<button class="pf-link" data-pf-shape="${i}">คัดลอกรูปแบบไฟล์ (ปิดชื่อและตัวเลขแล้ว)</button>` : ""}<button class="pf-link" data-pf-note="${i}">ปิด</button></div>`).join("")}</div>
     <div class="pf-tabs">${CH.map(([k, n]) => `<button data-pf-ch="${k}" aria-pressed="${S.ch === k}">${n}</button>`).join("")}${shops.length > 1 && !soon ? `<select id="pfShop" aria-label="ร้าน">${opt("", "ทุกร้าน", S.shop)}${shops.map(s => opt(s, s, S.shop)).join("")}</select>` : ""}</div>
-    ${soon ? soonView() : sale ? saleView(t, vat.on) : buyView(t, vat.on)}
-    ${soon ? "" : checks(t, vat)}
+    ${onSp ? checks(t, vat, sp) : ""}
+    ${soon ? soonView() : onSp ? (sale ? spView(sp, vat.on) : spBuyView()) : sale ? saleView(t, vat.on, sp) : buyView(t, vat.on)}
+    ${soon || onSp ? "" : checks(t, vat, sp)}
     <div class="pf-foot v2-muted"><span>ยอดหน้านี้ไม่ถูกส่งไปที่ ภ.พ.30 Google Sheet หรือฐานข้อมูล เก็บในเบราว์เซอร์นี้เท่านั้น</span>
       <button class="pf-link" id="pfHead">ข้อมูลหัวรายงานและ VAT</button><button class="pf-link" id="pfBackup">สำรองเป็นไฟล์</button><label class="pf-link">เปิดไฟล์สำรอง<input type="file" id="pfRestore" accept=".json" hidden></label></div>`;
 }
 const soonView = () => `<section class="v2-card pf-card"><h2>ยังอ่านไฟล์ ${CH.find(c => c[0] === S.ch)[1]} ไม่ได้</h2><p>วางไฟล์จริง 1 ไฟล์ด้านบน แล้วกด คัดลอกรูปแบบไฟล์ เพื่อใช้ทำตัวอ่าน ข้อมูลในไฟล์จะไม่ถูกนำเข้า</p></section>`;
 const empty = n => `<tr><td colspan="${n}" class="pf-empty">งวดนี้ยังไม่มีไฟล์ วาง PDF ด้านบนเพื่อเริ่ม</td></tr>`;
-function saleView(t, vat) {
+function spView(sp, vat) {
+  const inc = vat ? "ยอดเงินสุทธิรวม VAT" : "ยอดเงินสุทธิ", cells = o => `<td>${o.orders ? o.orders.toLocaleString("en-US") : "–"}</td><td>${z(o.sale)}</td><td>${z(o.code)}</td><td>${z(o.ship)}</td><td>${z(o.net)}</td><td>${z(o.base)}</td><td>${z(o.vat)}</td>`;
+  const tbl = (T, days, total, none, act = "") => `<section class="v2-card pf-card"><div class="pf-h"><h2>${T} Shopee ${perName(S.per)}</h2>${act}</div><div class="pf-scroll"><table><thead><tr><th>วันที่สั่งซื้อ</th><th>ออเดอร์</th><th>ราคาขายสุทธิ</th><th>โค้ดส่วนลดผู้ขาย</th><th>ค่าส่งที่ผู้ซื้อจ่าย</th><th>${inc}</th><th>มูลค่าสินค้า</th><th>VAT</th></tr></thead><tbody>${days.map(o => `<tr><th>${dayName(o.date)}</th>${cells(o)}</tr>`).join("") || `<tr><td colspan="8" class="pf-empty">${none}</td></tr>`}</tbody>${days.length ? `<tfoot><tr><th>รวม</th>${cells(total)}</tr></tfoot>` : ""}</table></div></section>`;
+  if (!sp.rows.length) return tbl("รายได้", [], null, "งวดนี้ยังไม่มีไฟล์ วาง Excel คำสั่งซื้อของ Shopee ด้านบนเพื่อเริ่ม");
+  return tbl("รายได้", sp.sale.days, sp.sale.total, "", '<button class="pf-link" id="pfSpDel">ลบข้อมูลงวดนี้</button>') + tbl("ลดหนี้", sp.back.days.filter(o => o.orders), sp.back.total, "งวดนี้ไม่มีออเดอร์ที่คืนเงินหรือคืนสินค้า");
+}
+const spBuyView = () => `<section class="v2-card pf-card"><h2>ยังไม่มีภาษีซื้อของ Shopee</h2><p>ตอนนี้ Shopee สรุปเฉพาะรายได้และลดหนี้ ภาษีซื้อให้ใช้ยอดตามใบกำกับภาษีที่ Shopee ออกให้</p></section>`;
+function saleView(t, vat, sp) {
   const T = `ภาษีขาย ${S.ch === "all" ? "ทุกแพลตฟอร์ม" : "GrabFood"} ${perName(S.per)}`, h = vat ? "ยอดขายรวม VAT" : "ยอดขาย";
-  if (S.ch === "all") return `<section class="v2-card pf-card"><h2>${T}</h2><div class="pf-scroll"><table><thead><tr><th>แพลตฟอร์ม</th><th>${h}</th><th>มูลค่าก่อน VAT</th><th>ภาษีขาย</th></tr></thead><tbody><tr><th>GrabFood</th><td>${z(t.sales)}</td><td>${z(t.base)}</td><td>${z(t.out)}</td></tr>${["LINE MAN", "Shopee"].map(n => `<tr class="off"><th>${n}</th><td colspan="3">ยังไม่รองรับ</td></tr>`).join("")}</tbody><tfoot><tr><th>รวม</th><td>${f(t.sales)}</td><td>${f(t.base)}</td><td>${f(t.out)}</td></tr></tfoot></table></div></section>`;
+  if (S.ch === "all") return `<section class="v2-card pf-card"><h2>${T}</h2><div class="pf-scroll"><table><thead><tr><th>แพลตฟอร์ม</th><th>${h}</th><th>มูลค่าก่อน VAT</th><th>ภาษีขาย</th></tr></thead><tbody><tr><th>GrabFood</th><td>${z(t.sales)}</td><td>${z(t.base)}</td><td>${z(t.out)}</td></tr><tr><th>Shopee รายได้</th><td>${z(sp.sale.total.net)}</td><td>${z(sp.sale.total.base)}</td><td>${z(sp.sale.total.vat)}</td></tr><tr><th>Shopee ลดหนี้</th><td>${z(-sp.back.total.net)}</td><td>${z(-sp.back.total.base)}</td><td>${z(-sp.back.total.vat)}</td></tr><tr class="off"><th>LINE MAN</th><td colspan="3">ยังไม่รองรับ</td></tr></tbody><tfoot><tr><th>รวม</th><td>${f(t.sales + sp.net)}</td><td>${f(t.base + sp.base)}</td><td>${f(t.out + sp.vat)}</td></tr></tfoot></table></div></section>`;
   const many = !S.shop && shopsOf().length > 1;
   return `<section class="v2-card pf-card"><div class="pf-h"><h2>${T}</h2><button class="pf-btn" id="pfAdd">เพิ่มวันเอง</button></div><div class="pf-scroll"><table><thead><tr><th>วันที่</th><th>ออเดอร์</th><th>ยอดรายการ</th><th>ส่วนลดร้าน</th><th>${h}</th><th>มูลค่าก่อน VAT</th><th>ภาษีขาย</th><th>ตรวจยอด</th><th></th></tr></thead><tbody>${t.days.map(({ o, n, base, vat }) => { const e = issue(o); return `<tr><th title="${esc(o.file || "")}">${dayName(o.date)}${many ? `<small>${esc(o.shop)}</small>` : ""}</th><td>${o.orders || "–"}</td><td>${z(o.gross)}</td><td>${z(o.promo)}</td><td>${z(n)}</td><td>${z(base)}</td><td>${z(vat)}</td><td class="${e ? "pf-bad" : "pf-ok"}">${e || (o.manual ? "แก้ไขเอง" : "ตรง")}</td><td><button class="pf-link" data-pf-edit="${D.grab.indexOf(o)}">แก้ไข</button></td></tr>`; }).join("") || empty(9)}</tbody>${t.rows.length ? `<tfoot><tr><th>รวม ${new Set(t.rows.map(o => o.date)).size} วัน</th><td>${t.orders}</td><td>${f(t.gross)}</td><td>${z(t.promo)}</td><td>${f(t.sales)}</td><td>${f(t.base)}</td><td>${f(t.out)}</td><td></td><td></td></tr></tfoot>` : ""}</table></div></section>`;
 }
 function buyView(t, vat) {
   return `<section class="v2-card pf-card"><h2>ภาษีซื้อ ${S.ch === "all" ? "ทุกแพลตฟอร์ม" : "GrabFood"} ${perName(S.per)}</h2><p>ยอดประมาณจากค่าธรรมเนียมในรายงานรายวัน ใช้เทียบกับใบกำกับภาษีจริง</p><div class="pf-scroll"><table><thead><tr><th>รายการ</th><th>เลขที่ใบกำกับ</th><th>มูลค่าก่อน VAT</th><th>ภาษีซื้อ</th><th>สถานะ</th><th></th></tr></thead><tbody>${t.fees.map(x => `<tr><th>${x.name}<small>GrabFood</small></th><td>${esc(x.no || "–")}</td><td>${z(x.b)}</td><td>${z(x.v)}</td><td class="${x.plain || !vat ? "" : x.no ? "pf-ok" : "pf-bad"}">${x.plain || !vat ? "ไม่มีภาษีซื้อ" : x.no ? "มีใบแล้ว" : "ยังไม่มีใบ"}</td><td>${x.plain || !vat ? "" : `<button class="pf-link" data-pf-inv="${x.k}">${x.no ? "แก้เลขที่" : "ใส่เลขที่"}</button>`}</td></tr>`).join("") || empty(6)}</tbody>${t.fees.length ? `<tfoot><tr><th>รวม</th><td></td><td>${f(t.feeBase)}</td><td>${f(t.inn)}</td><td></td><td></td></tr></tfoot>` : ""}</table></div></section>`;
 }
-function checks(t, vat) {
-  if (!t.rows.length && vat.src !== "none") return "";
+function checks(t, vat, sp) {
+  if (S.ch === "sp") t = { rows: [] };
+  if (S.ch === "grab" || S.side !== "s") sp = { rows: [], shops: [] };
+  if (!t.rows.length && !sp.rows.length && vat.src !== "none") return "";
   const L = [], add = (bad, s) => L.push(`<div class="pf-note${bad ? " bad" : ""}"><b>${bad ? "ต้องตรวจ" : "ผ่าน"}</b><span>${s}</span></div>`);
   if (vat.src === "none") add(1, "ไม่พบงาน ภ.พ.30 ของบริษัทนี้ จึงคำนวณแบบจด VAT ไว้ก่อน ตั้งสถานะได้ที่ ข้อมูลหัวรายงานและ VAT ด้านล่าง");
   else if (!vat.on) add(0, "คำนวณแบบไม่จด VAT ค่าธรรมเนียมจึงเป็นค่าใช้จ่ายเต็มจำนวน");
@@ -234,10 +262,23 @@ function checks(t, vat) {
     const e = t.rows.filter(issue).length; if (e) add(1, `มี ${e} วันที่ยอดในรายงานไม่ตรงกัน ดูช่องตรวจยอดในแท็บ GrabFood แล้วเทียบกับ PDF`);
     if (t.owed) add(1, `มียอดค้างชำระ Grab ${f(t.owed)} บาท ยังไม่รวมในรายการบัญชี`);
   }
+  for (const s of sp.shops) {
+    const w = spWarn(sp.rows.filter(o => o.shop === s), D.spInfo[s + "|" + S.per] || {}, S.per), n = s === SP ? SP : `${SP} ${esc(s)}`;
+    if (w.length) w.forEach(m => add(1, `${n}: ${esc(m)}`)); else add(0, `${n}: ไม่พบสัญญาณว่าไฟล์ขาดช่วง`);
+  }
   if (t.rows.length && S.side === "p" && vat.on) { const w = r2(t.inn - t.innOk); add(w, w ? `ภาษีซื้อ ${f(w)} บาทยังไม่มีใบกำกับภาษี จึงยังใช้ไม่ได้` : "มีเลขที่ใบกำกับครบทุกรายการ"); }
   return L.join("");
 }
+function spCard(q) {
+  const m = ShopeeCore.months(q.orders), pers = Object.keys(m).sort(), { days, info } = ShopeeCore.build(q.orders, q.per), t = k => sum(days, k), rest = pers.filter(p => p !== q.per);
+  return `<section class="v2-card pf-card pf-q"><h2>Shopee ${esc(q.files.join(", "))}</h2>
+    <p>${perName(q.per)} ${t("orders").toLocaleString("en-US")} ออเดอร์ รายได้ ${f(t("sale") - t("code") + t("ship"))} ลดหนี้ ${f(t("rSale") - t("rCode") + t("rShip"))} (${t("rOrders")} ออเดอร์)${rest.length ? `<br>ไฟล์นี้มีออเดอร์ที่สั่งเดือนอื่นด้วย จะไม่นำเข้า: ${rest.map(p => `${perName(p)} ${m[p].toLocaleString("en-US")} ออเดอร์`).join(", ")}` : ""}</p>
+    ${q.files.length > 1 ? `<p>รวม ${q.files.length} ไฟล์เป็นร้านเดียว ออเดอร์ซ้ำนับครั้งเดียว ถ้าเป็นคนละร้านให้วางทีละไฟล์</p>` : ""}
+    ${[...(q.clash ? [`มี ${q.clash} ออเดอร์ที่ซ้ำกันแต่ข้อมูลไม่ตรงกัน ใช้ข้อมูลจากไฟล์หลังสุด`] : []), ...spWarn(days, info, q.per), "ไฟล์ Shopee ไม่บอกชื่อร้าน ตรวจว่าเลือกบริษัทถูก"].map(w => `<p class="pf-bad">${esc(w)}</p>`).join("")}
+    <div class="pf-bar"><label class="pf-co">นำเข้าให้บริษัท<select data-pf-qco="${q.id}">${coOpts(q.co)}</select></label>${pers.length > 1 ? `<label class="pf-per">งวด<select data-pf-qper="${q.id}">${pers.map(p => opt(p, perName(p), q.per)).join("")}</select></label>` : ""}<label class="pf-per">ชื่อร้านท้ายหัวรายงาน<input data-pf-qshop="${q.id}" value="${esc(q.shop ?? meta.spShop[q.co] ?? "")}" maxlength="60" placeholder="ไม่ใส่ก็ได้"></label><button class="pf-btn main" data-pf-imp="${q.id}">นำเข้า</button><button class="pf-btn" data-pf-del="${q.id}">ไม่เอาไฟล์นี้</button></div></section>`;
+}
 function card(q) {
+  if (q.orders) return spCard(q);
   const per = [...new Set(q.rows.map(o => o.date.slice(0, 7)))].sort(), bad = q.rows.filter(issue).length;
   return `<section class="v2-card pf-card pf-q"><h2>GrabFood ${esc(q.shop)}</h2><p>${per.map(p => { const r = q.rows.filter(o => o.date.slice(0, 7) === p), m = missing(r, p); return `${perName(p)} ${r.length} วัน ยอดขาย ${f(sum(r, sales))}${m ? ` ขาดวันที่ ${m}` : " ครบทุกวัน"}`; }).join("<br>")}</p>
     ${bad ? `<p class="pf-bad">มี ${bad} วันที่ยอดในรายงานไม่ตรงกัน</p>` : ""}${q.dup.length ? `<p class="pf-bad">วันซ้ำในไฟล์ชุดนี้: ${esc(q.dup.join(", "))}</p>` : ""}${q.known ? "" : `<p class="pf-bad">ร้านนี้ยังไม่เคยนำเข้า ตรวจว่าเลือกบริษัทถูก</p>`}
@@ -257,16 +298,33 @@ async function layoutOf(file, lines) {
   const wb = XLSX.read(await file.arrayBuffer(), { type: "array", sheetRows: 40 });
   return wb.SheetNames.slice(0, 4).map(n => `[ชีต]\n` + shape(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: "" }))).join("\n\n");
 }
+/** คืนออเดอร์จากไฟล์ Shopee หรือ null ถ้าไม่ใช่ ดูหัวตารางก่อน เพราะไฟล์จริงมักใหญ่หลายเมกะไบต์ */
+async function shopeeOrders(file) {
+  if (!/\.xlsx?$/i.test(file.name) || !window.XLSX) return null;
+  const buf = await file.arrayBuffer(), grid = (wb, n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" });
+  const peek = XLSX.read(buf, { type: "array", sheetRows: 10 }), n = peek.SheetNames.find(k => ShopeeCore.headRow(grid(peek, k)) >= 0);
+  if (!n) return null;
+  await new Promise(ok => setTimeout(ok, 30)); // ให้ข้อความกำลังอ่านขึ้นก่อน
+  const o = ShopeeCore.read(grid(XLSX.read(buf, { type: "array", dense: true, sheets: n }), n));
+  if (!Object.keys(ShopeeCore.months(o)).length) throw new Error("ไม่มีออเดอร์สถานะ สำเร็จแล้ว ในไฟล์นี้");
+  return o;
+}
 async function take(files) {
   files = [...files]; if (!files.length) return; if (busy) return showToast("กำลังอ่านไฟล์ชุดก่อนหน้า รอสักครู่");
-  busy = true; notes = [];
+  busy = true; notes = []; let sp = null;
   for (const [i, file] of files.entries()) {
     if ($("pfDropT")) { $("pfDropT").textContent = `กำลังอ่าน ${i + 1} จาก ${files.length} ไฟล์`; $("pfDropS").textContent = file.name; }
     try {
       const pdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf", L = pdf ? await pdfLines(file) : null;
       if (pdf && !L.length) throw new Error("เป็นภาพสแกน ไม่มีตัวอักษรให้อ่าน");
       const got = pdf ? parseGrab(L, file.name) : [];
-      if (!got.length) { notes.push({ msg: `${file.name}: ยังไม่รู้จักไฟล์รูปแบบนี้ ตอนนี้อ่านได้เฉพาะรายงานรายวันของ GrabFood`, shape: await layoutOf(file, L).catch(() => "") }); continue; }
+      const orders = pdf ? null : await shopeeOrders(file);
+      if (orders) {
+        if (!sp) queue.push(sp = { id: "q" + ++seq, orders: new Map(), files: [], clash: 0, co: S.co, shop: null });
+        sp.clash += ShopeeCore.merge(sp.orders, orders); sp.files.push(file.name);
+        sp.per = Object.entries(ShopeeCore.months(sp.orders)).sort((a, b) => b[1] - a[1])[0][0]; continue;
+      }
+      if (!got.length) { notes.push({ msg: `${file.name}: ยังไม่รู้จักไฟล์รูปแบบนี้ ตอนนี้อ่านได้รายงานรายวันของ GrabFood และไฟล์คำสั่งซื้อของ Shopee`, shape: await layoutOf(file, L).catch(() => "") }); continue; }
       for (const o of got) {
         if (!o.date) { notes.push({ msg: `${file.name}: อ่านวันที่ในรายงานไม่ได้ เปลี่ยนชื่อไฟล์ให้มีวันที่แบบ 2026-11-12 แล้วลองใหม่ หรือเพิ่มวันเองในแท็บ GrabFood` }); continue; }
         const own = meta.shop[o.shop], known = own && coName(own);
@@ -278,7 +336,22 @@ async function take(files) {
   }
   busy = false; draw(); $("pfQueue")?.scrollIntoView({ block: "nearest" });
 }
+async function importShopee(q) {
+  if (q.co !== S.co) await loadCompany(q.co);
+  const name = (q.shop ?? meta.spShop[q.co] ?? "").trim(), shop = name || SP, inPer = o => o.date.slice(0, 7) === q.per;
+  const had = [...new Set(D.sp.filter(inPer).map(o => o.shop))], more = had.filter(s => s !== shop);
+  if (more.length && !confirm(`${perName(q.per)} มีข้อมูล Shopee ของร้าน ${more.join(", ")} อยู่แล้ว\nกดตกลงถ้า ${shop} เป็นอีกร้าน ยอดจะรวมกัน ถ้าเป็นร้านเดิมให้ยกเลิกแล้วใช้ชื่อร้านเดิม`)) return draw();
+  const { days, info } = ShopeeCore.build(q.orders, q.per);
+  D.sp = D.sp.filter(o => o.shop !== shop || !inPer(o)).concat(days.map(o => ({ shop, ...o }))); D.spInfo[shop + "|" + q.per] = info; meta.spShop[q.co] = name;
+  S.per = q.per; S.ch = "sp"; S.side = "s"; S.shop = ""; queue = queue.filter(x => x !== q);
+  await save(); draw(); showToast(`นำเข้า Shopee ${perName(q.per)} แล้ว${had.includes(shop) ? " แทนที่ของเดิม" : ""}`);
+}
+async function deleteShopee() {
+  if (!confirm(`ลบข้อมูล Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากเบราว์เซอร์นี้`)) return;
+  const gone = spRows(); D.sp = D.sp.filter(o => !gone.includes(o)); gone.forEach(o => delete D.spInfo[o.shop + "|" + S.per]); S.shop = ""; await save(); draw();
+}
 async function importCard(q) {
+  if (q.orders) return importShopee(q);
   if (q.co !== S.co) await loadCompany(q.co);
   const days = new Set(q.rows.map(o => o.date)), old = D.grab.filter(o => o.shop === q.shop && days.has(o.date)).length;
   D.grab = D.grab.filter(o => o.shop !== q.shop || !days.has(o.date)).concat(q.rows); meta.shop[q.shop] = q.co;
@@ -338,8 +411,23 @@ async function book(E) {
   const mk = (n, w, o) => { const x = W.addWorksheet(n, o); x.columns = w.map(width => ({ width })); return x; };
   const paint = (x, r, k, o = {}) => { for (let i = 1; i <= k; i++) { const e = x.getCell(r, i); e.font = { name: "Arial", size: 10, bold: !!o.bold }; e.border = box; if (o.fill) e.fill = { type: "pattern", pattern: "solid", fgColor: { argb: o.fill } }; if (!o.head && !(o.text || [1]).includes(i)) e.numFmt = fmt; if (o.head) e.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; } };
   const HEAD = { bold: 1, fill: "FFE2EFDA", head: 1 }, TOT = { bold: 1, fill: "FFD9E1F2" };
-  const title = (x, k, tt) => [tt, name + (h.br ? ` (${branch(h.br)})` : "") + (S.shop ? " / " + S.shop : ""), "ที่อยู่สถานประกอบการ   " + h.addr, "เลขประจำตัวผู้เสียภาษี   " + h.tax, "เดือนภาษี " + perName(S.per)].forEach((v, i) => { x.mergeCells(i + 1, 1, i + 1, k); const c = x.getCell(i + 1, 1); c.value = v; c.font = { name: "Arial", bold: true, size: i ? 11 : 16 }; c.alignment = { horizontal: i === 4 ? "right" : "center" }; });
+  const title = (x, k, tt, noShop) => [tt, name + (h.br ? ` (${branch(h.br)})` : "") + (S.shop && !noShop ? " / " + S.shop : ""), "ที่อยู่สถานประกอบการ   " + h.addr, "เลขประจำตัวผู้เสียภาษี   " + h.tax, "เดือนภาษี " + perName(S.per)].forEach((v, i) => { x.mergeCells(i + 1, 1, i + 1, k); const c = x.getCell(i + 1, 1); c.value = v; c.font = { name: "Arial", bold: true, size: i ? 11 : 16 }; c.alignment = { horizontal: i === 4 ? "right" : "center" }; });
   const page = { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: "frozen", ySplit: 6 }] };
+  if (sale && S.ch !== "grab") {
+    const sp = calcSp(vat), nf = "#,##0.00;[Red]\\-#,##0.00;\\-", shop = sp.shops.filter(s => s !== SP).join(", ");
+    if (sp.rows.length) for (const [tab, T] of [["รายได้", sp.sale], ["ลดหนี้", sp.back]]) {
+      // แบบเดียวกับรายงานที่ผู้ใช้ทำเอง: ครบทุกวันของเดือน แล้วสรุปรวม VAT และก่อน VAT ท้ายตาราง
+      const a = mk(tab, [18, 18, 28, 26, 18, 18, 14], { ...page, views: [] }), n = T.days.length, e = 6 + n, q = e + 1, t = T.total, ex = v => vat ? v / 1.07 : v;
+      const row = (r, vals, bold, fill, first) => { a.getRow(r).values = vals; paint(a, r, 7, { bold, fill }); for (let i = 1; i <= 7; i++) { const c = a.getCell(r, i); c.alignment = { horizontal: i > 1 ? "right" : first, vertical: "middle" }; if (i > 1) c.numFmt = nf; } };
+      title(a, 7, "รายงานภาษีขาย (Shopee)" + (shop ? " " + shop : ""), 1);
+      a.getRow(6).values = ["วันที่ทำการสั่งซื้อ", "ราคาขายสุทธิ", "โค้ดส่วนลดชำระโดยผู้ขาย", "ค่าจัดส่งที่ชำระโดยผู้ซื้อ", "ยอดเงินสุทธิ", "มูลค่าสินค้า", "Vat"]; paint(a, 6, 7, HEAD); a.getRow(6).height = 22;
+      T.days.forEach((o, i) => { const r = 7 + i; row(r, [dmy(o.date), o.sale, o.code, o.ship, F(`B${r}-C${r}+D${r}`, o.net), F(vat ? `E${r}/1.07` : `E${r}`, o.base), F(`E${r}-F${r}`, o.vat)], false, "", "center"); });
+      row(q, ["", ...[t.sale, t.code, t.ship, t.net, t.base, t.vat].map((v, i) => F(`SUM(${L[i + 1]}7:${L[i + 1]}${e})`, v))], true, "FFD9E2F3", "left");
+      const trio = (r, s, form, val) => row(r, [s, form("B"), "", form("D"), form("E"), "", ""].map((x, i) => i && x ? F(x, val([0, t.sale, 0, t.ship, t.net][i])) : x), true, "", "left"), d = vat ? "/1.07" : "";
+      trio(q + 1, "รายได้รวม", c => `${c}${q}`, v => v); trio(q + 2, "VAT", c => `${c}${q}-${c}${q}${d}`, v => v - ex(v)); trio(q + 3, "ก่อนVAT", c => `${c}${q}${d}`, ex);
+    }
+    if (S.ch === "sp" || !t.rows.length) return W.xlsx.writeBuffer();
+  }
   if (sale) {
     const a = mk("รายงานภาษีขาย", [14, 16, 16, 18, 17, 16, 14], page), n = t.days.length, e = 6 + n, q = e + 1; title(a, 7, "รายงานภาษีขาย (GrabFood)");
     a.getRow(6).values = ["วันที่", "ยอดรายการ", "ส่วนลดร้าน", "ค่าบริการของร้าน", "ยอดเงินสุทธิ", "มูลค่าสินค้า", "VAT"]; paint(a, 6, 7, HEAD);
@@ -364,7 +452,9 @@ async function exportXls() {
   const h = headOf(), miss = [!sheetHead().name && "ชื่อเต็ม", !h.tax && "เลขผู้เสียภาษี", !h.br && "สาขา", !h.addr && "ที่อยู่"].filter(Boolean);
   if (miss.length && !confirm(`หัวรายงานยังขาด ${miss.join(", ")}\nกดตกลงเพื่อส่งออกแบบเว้นว่าง หรือยกเลิกเพื่อกรอกก่อน`)) return editHead();
   const b = $("pfXls"); b.disabled = true;
-  try { await lib("excel"); download(`${S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ"} Grab ${coName(S.co)} ${S.per}.xlsx`, await book(ExcelJS), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); showToast("บันทึก Excel แล้ว"); }
+  const sp = S.side === "s" && S.ch !== "grab" && spRows().length, grab = S.ch !== "sp" && rowsOf().length;
+  const kind = !sp ? (S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ") + " Grab" : grab ? "ภาษีขาย Shopee และ Grab" : "รายได้และลดหนี้ Shopee";
+  try { await lib("excel"); download(`${kind} ${coName(S.co)} ${S.per}.xlsx`, await book(ExcelJS), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); showToast("บันทึก Excel แล้ว"); }
   catch (e) { console.error("Platform export error:", e); showToast(e.message || "สร้างไฟล์ไม่สำเร็จ"); }
   if ($("pfXls")) $("pfXls").disabled = false;
 }
@@ -381,6 +471,9 @@ async function restore(file) {
     for (const id of ids) {
       const s = j.companies[id], d = blank(), H = s.head || {};
       d.grab = (Array.isArray(s.grab) ? s.grab : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date)).map(o => { const x = { shop: T(o.shop), date: o.date, file: T(o.file), orders: +o.orders || 0, ordSum: typeof o.ordSum === "number" ? o.ordSum : null, adsVat: typeof o.adsVat === "number" ? o.adsVat : null }; NUM.forEach(k => x[k] = +o[k] || 0); if (o.manual) x.manual = true; return x; });
+      const DAY = ["orders", "sale", "code", "ship", "rOrders", "rSale", "rCode", "rShip"];
+      d.sp = (Array.isArray(s.sp) ? s.sp : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date)).map(o => { const x = { shop: T(o.shop, 60) || SP, date: o.date }; DAY.forEach(k => x[k] = +o[k] || 0); return x; });
+      for (const o of d.sp) { const k = o.shop + "|" + o.date.slice(0, 7), i = s.spInfo?.[k] || {}; d.spInfo[k] = { maxDone: /^20\d\d-\d\d-\d\d$/.test(i.maxDone) ? i.maxDone : "", open: +i.open || 0, other: +i.other || 0 }; if (o.shop !== SP) meta.spShop[id] = o.shop; }
       for (const p in s.inv || {}) if (/^20\d\d-\d\d$/.test(p)) { d.inv[p] = {}; for (const [k] of FEES) if (s.inv[p][k]?.no) d.inv[p][k] = { no: T(s.inv[p][k].no, 60), date: /^20\d\d-\d\d-\d\d$/.test(s.inv[p][k].date) ? s.inv[p][k].date : "" }; }
       d.head = { tax: T(H.tax, 13), br: T(H.br, 5), addr: T(H.addr), vat: ["y", "n"].includes(H.vat) ? H.vat : "" }; await kv("put", d, "co:" + id);
       d.grab.forEach(o => meta.shop[o.shop] = id);
@@ -394,14 +487,14 @@ function bind(root) {
   root.addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
     if (d.pfSide) { S.side = d.pfSide; saveMeta(); draw(); root.querySelector(`[data-pf-side="${S.side}"]`)?.focus(); }
-    else if (d.pfCh) { S.ch = d.pfCh; saveMeta(); draw(); root.querySelector(`[data-pf-ch="${S.ch}"]`)?.focus(); }
+    else if (d.pfCh) { S.ch = d.pfCh; S.shop = ""; saveMeta(); draw(); root.querySelector(`[data-pf-ch="${S.ch}"]`)?.focus(); }
     else if (d.pfEdit) editDay(D.grab[+d.pfEdit]);
     else if (d.pfInv) editInv(d.pfInv);
     else if (d.pfImp) { b.disabled = true; importCard(queue.find(q => q.id === d.pfImp)); }
     else if (d.pfDel) { queue = queue.filter(q => q.id !== d.pfDel); draw(); }
     else if (d.pfNote) { notes.splice(+d.pfNote, 1); draw(); }
     else if (d.pfShape) { try { await navigator.clipboard.writeText(notes[+d.pfShape].shape); showToast("คัดลอกแล้ว ตรวจว่าไม่มีข้อมูลลูกค้าก่อนส่งต่อ"); } catch (x) { showToast("เบราว์เซอร์ไม่ยอมให้คัดลอก"); } }
-    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup();
+    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfSpDel") deleteShopee(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup();
   });
   root.addEventListener("change", async e => {
     const t = e.target;
@@ -409,7 +502,9 @@ function bind(root) {
     else if (t.id === "pfPer") { S.per = t.value; draw(); $("pfPer")?.focus(); }
     else if (t.id === "pfShop") { S.shop = t.value; draw(); $("pfShop")?.focus(); }
     else if (t.id === "pfFile") take(t.files); else if (t.id === "pfRestore") { if (t.files[0]) restore(t.files[0]); }
-    else if (t.dataset.pfQco) queue.find(q => q.id === t.dataset.pfQco).co = t.value;
+    else if (t.dataset.pfQco) { const q = queue.find(q => q.id === t.dataset.pfQco); q.co = t.value; if (q.orders) { draw(); root.querySelector(`[data-pf-qco="${q.id}"]`)?.focus(); } }
+    else if (t.dataset.pfQper) { const q = queue.find(q => q.id === t.dataset.pfQper); q.per = t.value; draw(); root.querySelector(`[data-pf-qper="${q.id}"]`)?.focus(); }
+    else if (t.dataset.pfQshop) queue.find(q => q.id === t.dataset.pfQshop).shop = t.value;
   });
   root.addEventListener("dragover", e => { e.preventDefault(); $("pfDrop")?.classList.add("on"); });
   root.addEventListener("dragleave", e => { if (!root.contains(e.relatedTarget)) $("pfDrop")?.classList.remove("on"); });
