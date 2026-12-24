@@ -228,7 +228,7 @@ function headOf() {
 }
 
 /* ---------- แสดงผล ---------- */
-const CH = [["all", "ทุกแพลตฟอร์ม"], ["grab", "GrabFood"], ["lm", "LINE MAN"], ["sp", "Shopee"]];
+const CH = [["all", "ทุกแพลตฟอร์ม"], ["grab", "GrabFood"], ["sp", "Shopee"]];
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? " selected" : ""}>${esc(t)}</option>`;
 const coOpts = sel => companies.map(c => opt(c.company_id, `${getCompanyName(c)}`, sel)).join("");
 function periods() {
@@ -240,10 +240,10 @@ const here = () => currentPage === "platform" && $("pf");
 
 function draw() {
   if (!here()) return;
-  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}, S.ch === "sp" ? [] : gbRows()), gb = S.ch === "grab" && S.side === "p" ? gbRows() : [], gt = GrabBills.total(gb), sale = S.side === "s", soon = S.ch === "lm", shops = shopsOf(), sp = calcSp(vat.on), onSp = S.ch === "sp", both = S.ch === "all" && sp.rows.length;
+  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}, S.ch === "sp" ? [] : gbRows()), gb = S.ch === "grab" && S.side === "p" ? gbRows() : [], gt = GrabBills.total(gb), sale = S.side === "s", shops = shopsOf(), sp = calcSp(vat.on), onSp = S.ch === "sp", both = S.ch === "all" && sp.rows.length;
   const seen = new Set([...D.grab, ...D.sp, ...D.bill, ...D.gb].map(o => o.date.slice(0, 7))), bill = calcBill(S.ch === "grab" ? [] : undefined), bf = { fee: r2(bill.f.total + bill.s.total), vat: vat.on ? bill.f.vat : 0 };
-  const fig = (a, v, on) => `<div class="v2-card pf-fig${on ? " on" : ""}"><span>${a}</span><b>${soon ? "–" : f(v)}</b></div>`;
-  const inc = vat.on ? "รวม VAT" : "", x = both ? sp : { net: 0, vat: 0 }, canExport = soon ? 0 : onSp ? (sale ? sp : bill).rows.length : t.rows.length || (sale ? both : bill.rows.length || t.fees.length);
+  const fig = (a, v, on) => `<div class="v2-card pf-fig${on ? " on" : ""}"><span>${a}</span><b>${f(v)}</b></div>`;
+  const inc = vat.on ? "รวม VAT" : "", x = both ? sp : { net: 0, vat: 0 }, canExport = onSp ? (sale ? sp : bill).rows.length : t.rows.length || (sale ? both : bill.rows.length || t.fees.length);
   const figs = onSp && !sale
     ? fig("ค่าธรรมเนียมก่อน VAT", bill.f.base) + fig("ภาษีซื้อ", bf.vat, 1) + fig("ค่าธรรมเนียมรวม VAT", bill.f.total) + fig("ค่าขนส่ง SPX", bill.s.total) + fig("หัก ณ ที่จ่าย", bill.all.wht)
     : gb.length ? gbKinds(gb).map(k => fig(k.name + "ก่อน VAT", k.t.base)).join("") + fig("ภาษีซื้อตามใบกำกับ", vat.on ? gt.vat : 0, 1) + fig("หัก ณ ที่จ่าย", gt.wht) + fig("ยอดรวมสุทธิ", gt.net)
@@ -263,14 +263,13 @@ function draw() {
     <div class="pf-figs">${figs}</div>
     <label class="pf-drop" id="pfDrop"><input type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv" multiple><span><b id="pfDropT">ลากไฟล์จากแพลตฟอร์มมาวาง หรือกดเพื่อเลือกไฟล์</b><small id="pfDropS">วางปนกันได้หลายไฟล์ ตอนนี้อ่านได้ PDF รายงานรายวันของ GrabFood และใบกำกับภาษี Grab, Excel คำสั่งซื้อของ Shopee และ PDF ใบกำกับภาษี Shopee กับใบเสร็จ SPX</small></span></label>
     <div id="pfQueue">${queue.map(card).join("")}${notes.map((n, i) => `<div class="pf-note bad"><span>${esc(n.msg)}</span>${n.shape ? `<button class="pf-link" data-pf-shape="${i}">คัดลอกรูปแบบไฟล์ (ปิดชื่อและตัวเลขแล้ว)</button>` : ""}<button class="pf-link" data-pf-note="${i}">ปิด</button></div>`).join("")}</div>
-    <div class="pf-tabs">${CH.map(([k, n]) => `<button data-pf-ch="${k}" aria-pressed="${S.ch === k}">${n}</button>`).join("")}${shops.length > 1 && !soon ? `<select id="pfShop" aria-label="ร้าน">${opt("", "ทุกร้าน", S.shop)}${shops.map(s => opt(s, s, S.shop)).join("")}</select>` : ""}</div>
+    <div class="pf-tabs">${CH.map(([k, n]) => `<button data-pf-ch="${k}" aria-pressed="${S.ch === k}">${n}</button>`).join("")}${shops.length > 1 ? `<select id="pfShop" aria-label="ร้าน">${opt("", "ทุกร้าน", S.shop)}${shops.map(s => opt(s, s, S.shop)).join("")}</select>` : ""}</div>
     ${onSp ? checks(t, vat, sp) : ""}
-    ${soon ? soonView() : onSp ? (sale ? spView(sp, vat.on) : billView(bill)) : sale ? saleView(t, vat.on, sp) : gb.length ? gbView(gb) + (t.fees.some(x => !x.real) ? buyView(t, vat.on, bill) : "") : buyView(t, vat.on, bill)}
-    ${soon || onSp ? "" : checks(t, vat, sp)}
+    ${onSp ? (sale ? spView(sp, vat.on) : billView(bill)) : sale ? saleView(t, vat.on, sp) : gb.length ? gbView(gb) + (t.fees.some(x => !x.real) ? buyView(t, vat.on, bill) : "") : buyView(t, vat.on, bill)}
+    ${onSp ? "" : checks(t, vat, sp)}
     <div class="pf-foot v2-muted"><span>ยอดหน้านี้ไม่ถูกส่งไปที่ ภ.พ.30 Google Sheet หรือฐานข้อมูล เก็บในเบราว์เซอร์นี้เท่านั้น</span>
       <button class="pf-link" id="pfHead">ข้อมูลหัวรายงานและ VAT</button><button class="pf-link" id="pfBackup">สำรองเป็นไฟล์</button><label class="pf-link">เปิดไฟล์สำรอง<input type="file" id="pfRestore" accept=".json" hidden></label></div>`;
 }
-const soonView = () => `<section class="v2-card pf-card"><h2>ยังอ่านไฟล์ ${CH.find(c => c[0] === S.ch)[1]} ไม่ได้</h2><p>วางไฟล์จริง 1 ไฟล์ด้านบน แล้วกด คัดลอกรูปแบบไฟล์ เพื่อใช้ทำตัวอ่าน ข้อมูลในไฟล์จะไม่ถูกนำเข้า</p></section>`;
 const empty = n => `<tr><td colspan="${n}" class="pf-empty">งวดนี้ยังไม่มีไฟล์ วาง PDF ด้านบนเพื่อเริ่ม</td></tr>`;
 function spView(sp, vat) {
   const inc = vat ? "ยอดเงินสุทธิรวม VAT" : "ยอดเงินสุทธิ", cells = o => `<td>${o.orders ? o.orders.toLocaleString("en-US") : "–"}</td><td>${z(o.sale)}</td><td>${z(o.code)}</td><td>${z(o.ship)}</td><td>${z(o.net)}</td><td>${z(o.base)}</td><td>${z(o.vat)}</td>`;
