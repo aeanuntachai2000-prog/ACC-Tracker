@@ -306,7 +306,7 @@ async function shopeeOrders(file) {
   if (!n) return null;
   await new Promise(ok => setTimeout(ok, 30)); // ให้ข้อความกำลังอ่านขึ้นก่อน
   const o = ShopeeCore.read(grid(XLSX.read(buf, { type: "array", dense: true, sheets: n }), n));
-  if (!Object.keys(ShopeeCore.months(o)).length) throw new Error("ไม่มีออเดอร์สถานะ สำเร็จแล้ว ในไฟล์นี้");
+  if (!Object.keys(ShopeeCore.months(o)).length) throw new Error("ไม่มีออเดอร์ที่สำเร็จแล้วในไฟล์นี้");
   return o;
 }
 async function take(files) {
