@@ -3,6 +3,7 @@
    - อ่านรายงานรายวันของ GrabFood (PDF) แล้วสรุปเป็นภาษีขายและภาษีซื้อ (ค่าธรรมเนียม) รายเดือน
    - อ่านไฟล์คำสั่งซื้อ Shopee (Excel) แล้วสรุปรายได้และลดหนี้รายวัน ส่วนคำนวณอยู่ใน shopee-core.js เก็บเฉพาะยอดรายวัน
    - อ่านใบกำกับภาษี Shopee และใบเสร็จ SPX (PDF) เป็นภาษีซื้อและค่าใช้จ่าย ตัวอ่านอยู่ใน shopee-bills.js
+   - อ่านใบกำกับภาษีของ Grab (PDF) เป็นค่าบริการและค่าโฆษณา ตัวอ่านอยู่ใน grab-bills.js มีใบแล้วใช้ยอดในใบแทนยอดประมาณของวันนั้น
    - ใช้รายชื่อบริษัทและงานจาก app.js แบบอ่านอย่างเดียว ไม่เรียก Supabase และไม่แก้ข้อมูลเดิม
    - หัวรายงาน (ชื่อเต็ม เลขภาษี สาขา ที่อยู่) มาจากแท็บ บริษัท ในชีต ช่องไหนชีตว่างจึงใช้ค่าที่พิมพ์ในหน้านี้
    - ข้อมูลที่อ่านได้เก็บใน IndexedDB ของเบราว์เซอร์นี้ แยกตามบัญชีที่ล็อกอิน ไม่เก็บตัวไฟล์
@@ -47,7 +48,7 @@ const kv = (m, ...a) => new Promise(ok => {
     q.onsuccess = () => ok(q.result); q.onerror = () => { if (m === "put") showToast("บันทึกในเครื่องไม่สำเร็จ พื้นที่อาจเต็ม"); ok(); };
   } catch (e) { ok(); }
 });
-const blank = () => ({ grab: [], sp: [], spInfo: {}, bill: [], inv: {}, head: { tax: "", br: "", addr: "", vat: "" } });
+const blank = () => ({ grab: [], sp: [], spInfo: {}, bill: [], gb: [], inv: {}, head: { tax: "", br: "", addr: "", vat: "" } });
 let meta = { shop: {}, spShop: {}, co: "", ch: "all", side: "s" }, S = { co: "", per: "", side: "s", ch: "all", shop: "" }, D = blank(), queue = [], notes = [], busy = false, seq = 0;
 const save = () => Promise.all([kv("put", D, "co:" + S.co), saveMeta()]);
 const saveMeta = () => { Object.assign(meta, { co: S.co, ch: S.ch, side: S.side }); return kv("put", meta, "meta"); };
@@ -135,19 +136,35 @@ function split(rows, vat) {
   return rows.map(o => { const n = sales(o); cum = r2(cum + n); const b = vat ? r2(cum / 1.07) : cum, base = r2(b - prev); prev = b; return { o, n, base, vat: r2(n - base) }; });
 }
 const FEES = [["comm", "ค่าคอมมิชชัน"], ["mkt", "ค่าธรรมเนียมการตลาด"], ["ads", "ค่าโฆษณา"]];
-function calc(rows, vat, inv) {
-  const t = { rows, days: split(rows, vat), orders: rows.reduce((s, o) => s + (o.orders || 0), 0) };
+/** ใบกำกับ Grab ตัดยอดประมาณของวันและชนิดเดียวกันออก ใบที่ยอดน้อยกว่ารายงานเหลือส่วนที่ยังไม่มีใบไว้ */
+function realFees(rows, gb) {
+  const E = { svc: o => -(o.comm + o.mkt), ads: o => -o.ads }, left = {}, off = new Set(); let owe = 0;
+  for (const day of new Set(gb.map(o => o.used))) {
+    const rep = rows.filter(o => o.date === day); left[day] = {};
+    for (const k in E) {
+      const mine = gb.filter(o => o.used === day && o.kind === k); if (!mine.length) continue;
+      const got = sum(mine, "total"), est = sum(rep, E[k]);
+      if (!rep.length) owe = r2(owe + got); else if (Math.abs(est - got) > 1) off.add(day);
+      left[day][k] = est - got > 1 ? (est - got) / est : 0;
+    }
+  }
+  return { owe, off: [...off].sort(), rows: rows.map(o => { const l = left[o.date]; if (!l) return o; const a = l.svc ?? 1, b = l.ads ?? 1; return { ...o, comm: o.comm * a, mkt: o.mkt * a, ads: o.ads * b, adsVat: o.adsVat == null ? null : o.adsVat * b }; }) };
+}
+function calc(rows, vat, inv, gb = []) {
+  const real = realFees(rows, gb), t = { rows, days: split(rows, vat), orders: rows.reduce((s, o) => s + (o.orders || 0), 0) };
   NUM.forEach(k => t[k] = sum(rows, k));
   t.sales = sum(t.days, "n"); t.base = sum(t.days, "base"); t.out = sum(t.days, "vat");
   t.fees = FEES.map(([k, name]) => {
-    const g = r2(-t[k]);
-    const b = !vat ? g : k === "ads" ? r2(rows.reduce((s, o) => s + (o.adsVat != null ? -(o.ads - o.adsVat) : -o.ads / 1.07), 0)) : r2(g / 1.07);
+    const g = r2(-sum(real.rows, k));
+    const b = !vat ? g : k === "ads" ? r2(real.rows.reduce((s, o) => s + (o.adsVat != null ? -(o.ads - o.adsVat) : -o.ads / 1.07), 0)) : r2(g / 1.07);
     return { k, name, g, b, v: r2(g - b), no: (inv[k] || {}).no || "" };
   }).filter(x => x.g);
   if (t.deliv) t.fees.push({ k: "deliv", name: "ส่วนลดค่าจัดส่งโดยร้าน", g: r2(-t.deliv), b: r2(-t.deliv), v: 0, no: "", plain: 1 });
+  t.fees.unshift(...Object.entries(GrabBills.KIND).map(([k, d]) => { const x = GrabBills.total(gb.filter(o => o.kind === k)); return { k, name: d.name, g: x.total, b: vat ? x.base : x.total, v: vat ? x.vat : 0, no: x.n ? `ใบกำกับภาษี ${x.n} ใบ` : "", real: 1 }; }).filter(x => x.no));
+  t.owe = real.owe; t.off = real.off;
   t.fee = sum(t.fees, "g"); t.feeBase = sum(t.fees, "b"); t.inn = sum(t.fees, "v"); t.innOk = sum(t.fees.filter(x => x.no), "v");
-  t.diff = r2(t.sales - t.fee - t.net);
-  t.j = [["ลูกหนี้ Grab", t.net], ...t.fees.map(x => [x.name, x.b]), ["ภาษีซื้อ (มีใบกำกับแล้ว)", t.innOk], ["ภาษีซื้อยังไม่ถึงกำหนด", r2(t.inn - t.innOk)], ["ส่วนต่างที่ต้องตรวจ", t.diff], ["รายได้จากการขาย", -t.base], ["ภาษีขาย", -t.out]]
+  t.diff = r2(t.sales - t.fee + t.owe - t.net);
+  t.j = [["ลูกหนี้ Grab", t.net], ...t.fees.map(x => [x.name, x.b]), ["ภาษีซื้อ (มีใบกำกับแล้ว)", t.innOk], ["ภาษีซื้อยังไม่ถึงกำหนด", r2(t.inn - t.innOk)], ["ส่วนต่างที่ต้องตรวจ", t.diff], ["ค้างจ่าย Grab (วันที่ยังไม่มีรายงาน)", -t.owe], ["รายได้จากการขาย", -t.base], ["ภาษีขาย", -t.out]]
     .filter(x => Math.abs(x[1]) >= .005).map(([n, v]) => [n, v > 0 ? v : 0, v < 0 ? -v : 0]);
   return t;
 }
@@ -164,7 +181,7 @@ function vatOf() {
   const t = tasks.filter(x => String(x.company_id) === S.co && String(x.task_type).includes("ภ.พ.30"));
   return !t.length ? { on: true, src: "none" } : { on: t.some(x => x.status !== "ไม่เกี่ยวข้อง"), src: "task" };
 }
-const shopsOf = () => [...new Set([...(S.ch === "sp" ? [] : D.grab), ...(S.ch === "grab" ? [] : S.side === "p" ? D.bill : D.sp)].map(o => o.shop))].sort();
+const shopsOf = () => [...new Set([...(S.ch === "sp" || S.side === "p" && D.gb.length ? [] : D.grab), ...(S.ch === "grab" ? [] : S.side === "p" ? D.bill : D.sp)].map(o => o.shop))].sort();
 /* Shopee: D.sp เก็บยอดรายวันต่อร้าน D.spInfo["ร้าน|งวด"] เก็บข้อมูลไว้ตรวจว่าไฟล์ครบเดือน */
 const SP = "Shopee", spRows = () => D.sp.filter(o => o.date.slice(0, 7) === S.per && (!S.shop || o.shop === S.shop));
 function calcSp(vat) {
@@ -185,6 +202,10 @@ function billGaps(rows, per) {
   }
   return out;
 }
+/* ใบกำกับ Grab: D.gb เก็บใบละแถว ออกให้ทั้งบริษัท ไม่มีชื่อร้าน จึงไม่ใช้ตอนกรองทีละร้าน */
+const gbRows = () => S.shop ? [] : GrabBills.sort(D.gb.filter(o => o.date.slice(0, 7) === S.per));
+const gbKinds = rows => Object.entries(GrabBills.KIND).map(([k, d]) => { const r = rows.filter(o => o.kind === k); return { k, ...d, rows: r, t: GrabBills.total(r) }; });
+const gbGaps = (rows, per) => gbKinds(rows).flatMap(x => { const m = x.rows.length && missing(x.rows, per); return m ? [`ไม่มีใบกำกับ${x.name} Grab วันที่ ${m} ตรวจว่าไฟล์ขาดหรือวันนั้นไม่มีค่าใช้จ่าย`] : []; });
 /** คำเตือนของร้านหนึ่งในงวดหนึ่ง ใช้ทั้งตอนก่อนนำเข้าและหลังนำเข้า */
 const spWarn = (rows, info, per) => {
   const out = ShopeeCore.gaps(rows, info, per, today());
@@ -211,7 +232,7 @@ const CH = [["all", "ทุกแพลตฟอร์ม"], ["grab", "GrabFood"
 const opt = (v, t, s) => `<option value="${esc(v)}"${String(v) === String(s) ? " selected" : ""}>${esc(t)}</option>`;
 const coOpts = sel => companies.map(c => opt(c.company_id, `${getCompanyName(c)}`, sel)).join("");
 function periods() {
-  const s = new Set([S.per, ...[...D.grab, ...D.sp, ...D.bill].map(o => o.date.slice(0, 7))]), n = new Date();
+  const s = new Set([S.per, ...[...D.grab, ...D.sp, ...D.bill, ...D.gb].map(o => o.date.slice(0, 7))]), n = new Date();
   for (let i = 0; i < 18; i++) { const d = new Date(n.getFullYear(), n.getMonth() - i, 1); s.add(`${d.getFullYear()}-${p2(d.getMonth() + 1)}`); }
   return [...s].sort().reverse();
 }
@@ -219,12 +240,13 @@ const here = () => currentPage === "platform" && $("pf");
 
 function draw() {
   if (!here()) return;
-  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}), sale = S.side === "s", soon = S.ch === "lm", shops = shopsOf(), sp = calcSp(vat.on), onSp = S.ch === "sp", both = S.ch === "all" && sp.rows.length;
-  const seen = new Set([...D.grab, ...D.sp, ...D.bill].map(o => o.date.slice(0, 7))), bill = calcBill(S.ch === "grab" ? [] : undefined), bf = { fee: r2(bill.f.total + bill.s.total), vat: vat.on ? bill.f.vat : 0 };
+  const vat = vatOf(), rows = rowsOf(), t = calc(rows, vat.on, D.inv[S.per] || {}, S.ch === "sp" ? [] : gbRows()), gb = S.ch === "grab" && S.side === "p" ? gbRows() : [], gt = GrabBills.total(gb), sale = S.side === "s", soon = S.ch === "lm", shops = shopsOf(), sp = calcSp(vat.on), onSp = S.ch === "sp", both = S.ch === "all" && sp.rows.length;
+  const seen = new Set([...D.grab, ...D.sp, ...D.bill, ...D.gb].map(o => o.date.slice(0, 7))), bill = calcBill(S.ch === "grab" ? [] : undefined), bf = { fee: r2(bill.f.total + bill.s.total), vat: vat.on ? bill.f.vat : 0 };
   const fig = (a, v, on) => `<div class="v2-card pf-fig${on ? " on" : ""}"><span>${a}</span><b>${soon ? "–" : f(v)}</b></div>`;
-  const inc = vat.on ? "รวม VAT" : "", x = both ? sp : { net: 0, vat: 0 }, canExport = soon ? 0 : onSp ? (sale ? sp : bill).rows.length : t.rows.length || (sale ? both : bill.rows.length);
+  const inc = vat.on ? "รวม VAT" : "", x = both ? sp : { net: 0, vat: 0 }, canExport = soon ? 0 : onSp ? (sale ? sp : bill).rows.length : t.rows.length || (sale ? both : bill.rows.length || t.fees.length);
   const figs = onSp && !sale
     ? fig("ค่าธรรมเนียมก่อน VAT", bill.f.base) + fig("ภาษีซื้อ", bf.vat, 1) + fig("ค่าธรรมเนียมรวม VAT", bill.f.total) + fig("ค่าขนส่ง SPX", bill.s.total) + fig("หัก ณ ที่จ่าย", bill.all.wht)
+    : gb.length ? gbKinds(gb).map(k => fig(k.name + "ก่อน VAT", k.t.base)).join("") + fig("ภาษีซื้อตามใบกำกับ", vat.on ? gt.vat : 0, 1) + fig("หัก ณ ที่จ่าย", gt.wht) + fig("ยอดรวมสุทธิ", gt.net)
     : onSp ? fig("รายได้" + inc, sp.sale.total.net) + fig("ภาษีขาย", sp.sale.total.vat, sale) + fig("ลดหนี้" + inc, sp.back.total.net) + fig("ภาษีขายที่ลด", sp.back.total.vat, sale) + fig("สุทธิหลังลดหนี้", sp.net)
     : fig("ยอดขาย" + inc, t.sales + x.net) + fig("ภาษีขาย", t.out + x.vat, sale) + fig("ค่าธรรมเนียม" + inc, t.fee + bf.fee) + fig("ภาษีซื้อ", t.inn + bf.vat, !sale) + fig("เงินโอนสุทธิ" + (both || bill.rows.length ? " GrabFood" : ""), t.net);
   $("pf").innerHTML = `
@@ -232,18 +254,18 @@ function draw() {
     <div class="pf-bar">
       <label class="pf-co">บริษัท<select id="pfCo">${coOpts(S.co)}</select></label>
       <label class="pf-per">งวด<select id="pfPer">${periods().map(p => opt(p, perName(p) + (seen.has(p) ? " •" : ""), S.per)).join("")}</select></label>
-      <button class="pf-btn main" id="pfXls"${canExport ? "" : " disabled"}>ส่งออกรายงาน${!sale ? (onSp ? "ค่าใช้จ่าย" : "ภาษีซื้อ") : onSp ? (sp.back.total.orders ? "รายได้และลดหนี้" : "รายได้") : "ภาษีขาย"}</button>
+      <button class="pf-btn main" id="pfXls"${canExport ? "" : " disabled"}>ส่งออกรายงาน${!sale ? (onSp ? "ค่าใช้จ่าย" : gb.length ? "ค่าบริการและค่าโฆษณา" : "ภาษีซื้อ") : onSp ? (sp.back.total.orders ? "รายได้และลดหนี้" : "รายได้") : "ภาษีขาย"}</button>
     </div>
     <div class="pf-side" role="group" aria-label="เลือกภาษีขายหรือภาษีซื้อ">
       <button data-pf-side="s" aria-pressed="${sale}"><b>ภาษีขาย</b><span>ยอดขายผ่านแพลตฟอร์ม</span></button>
       <button data-pf-side="p" aria-pressed="${!sale}"><b>ภาษีซื้อ</b><span>ค่าธรรมเนียมที่แพลตฟอร์มเก็บ</span></button>
     </div>
     <div class="pf-figs">${figs}</div>
-    <label class="pf-drop" id="pfDrop"><input type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv" multiple><span><b id="pfDropT">ลากไฟล์จากแพลตฟอร์มมาวาง หรือกดเพื่อเลือกไฟล์</b><small id="pfDropS">วางปนกันได้หลายไฟล์ ตอนนี้อ่านได้ PDF รายงานรายวันของ GrabFood, Excel คำสั่งซื้อของ Shopee และ PDF ใบกำกับภาษี Shopee กับใบเสร็จ SPX</small></span></label>
+    <label class="pf-drop" id="pfDrop"><input type="file" id="pfFile" accept=".pdf,.xlsx,.xls,.csv" multiple><span><b id="pfDropT">ลากไฟล์จากแพลตฟอร์มมาวาง หรือกดเพื่อเลือกไฟล์</b><small id="pfDropS">วางปนกันได้หลายไฟล์ ตอนนี้อ่านได้ PDF รายงานรายวันของ GrabFood และใบกำกับภาษี Grab, Excel คำสั่งซื้อของ Shopee และ PDF ใบกำกับภาษี Shopee กับใบเสร็จ SPX</small></span></label>
     <div id="pfQueue">${queue.map(card).join("")}${notes.map((n, i) => `<div class="pf-note bad"><span>${esc(n.msg)}</span>${n.shape ? `<button class="pf-link" data-pf-shape="${i}">คัดลอกรูปแบบไฟล์ (ปิดชื่อและตัวเลขแล้ว)</button>` : ""}<button class="pf-link" data-pf-note="${i}">ปิด</button></div>`).join("")}</div>
     <div class="pf-tabs">${CH.map(([k, n]) => `<button data-pf-ch="${k}" aria-pressed="${S.ch === k}">${n}</button>`).join("")}${shops.length > 1 && !soon ? `<select id="pfShop" aria-label="ร้าน">${opt("", "ทุกร้าน", S.shop)}${shops.map(s => opt(s, s, S.shop)).join("")}</select>` : ""}</div>
     ${onSp ? checks(t, vat, sp) : ""}
-    ${soon ? soonView() : onSp ? (sale ? spView(sp, vat.on) : billView(bill)) : sale ? saleView(t, vat.on, sp) : buyView(t, vat.on, bill)}
+    ${soon ? soonView() : onSp ? (sale ? spView(sp, vat.on) : billView(bill)) : sale ? saleView(t, vat.on, sp) : gb.length ? gbView(gb) + (t.fees.some(x => !x.real) ? buyView(t, vat.on, bill) : "") : buyView(t, vat.on, bill)}
     ${soon || onSp ? "" : checks(t, vat, sp)}
     <div class="pf-foot v2-muted"><span>ยอดหน้านี้ไม่ถูกส่งไปที่ ภ.พ.30 Google Sheet หรือฐานข้อมูล เก็บในเบราว์เซอร์นี้เท่านั้น</span>
       <button class="pf-link" id="pfHead">ข้อมูลหัวรายงานและ VAT</button><button class="pf-link" id="pfBackup">สำรองเป็นไฟล์</button><label class="pf-link">เปิดไฟล์สำรอง<input type="file" id="pfRestore" accept=".json" hidden></label></div>`;
@@ -262,6 +284,10 @@ function billView(b) {
   const none = n => `งวดนี้ยังไม่มี${n} วาง PDF ด้านบนได้ทั้งเดือนพร้อมกัน`;
   return tbl("ค่าธรรมเนียม Shopee", b.fee, b.f, none("ใบกำกับภาษี Shopee"), b.rows.length ? '<button class="pf-link" id="pfBillDel">ลบข้อมูลงวดนี้</button>' : "") + tbl("ค่าขนส่ง SPX", b.ship, b.s, none("ใบเสร็จ SPX"));
 }
+function gbView(gb) {
+  const cells = (b, v, w, n) => `<td>${z(b)}</td><td>${z(v)}</td><td>${z(w)}</td><td>${z(n)}</td>`;
+  return gbKinds(gb).filter(x => x.rows.length).map((x, i) => `<section class="v2-card pf-card"><div class="pf-h"><h2>${x.name} Grab ${perName(S.per)}</h2>${i ? "" : '<button class="pf-link" id="pfGbDel">ลบใบกำกับ Grab งวดนี้</button>'}</div><div class="pf-scroll"><table><thead><tr><th>วันที่</th><th>เลขที่ใบกำกับ</th><th>${x.name}</th><th>VAT</th><th>หัก ณ ที่จ่าย ${x.rate}%</th><th>ยอดรวมสุทธิ</th><th>ตรวจยอด</th></tr></thead><tbody>${x.rows.map(o => { const e = GrabBills.issue(o); return `<tr><th title="${esc(o.file)}">${dayName(o.date)}</th><td>${esc(o.no)}</td>${cells(o.base, o.vat, GrabBills.wht(o), GrabBills.net(o))}<td class="${e ? "pf-bad" : "pf-ok"}">${e || "ตรง"}</td></tr>`; }).join("")}</tbody><tfoot><tr><th>รวม</th><td>${x.t.n} ใบ</td>${cells(x.t.base, x.t.vat, x.t.wht, x.t.net)}<td></td></tr></tfoot></table></div></section>`).join("");
+}
 function saleView(t, vat, sp) {
   const T = `ภาษีขาย ${S.ch === "all" ? "ทุกแพลตฟอร์ม" : "GrabFood"} ${perName(S.per)}`, h = vat ? "ยอดขายรวม VAT" : "ยอดขาย";
   if (S.ch === "all") return `<section class="v2-card pf-card"><h2>${T}</h2><div class="pf-scroll"><table><thead><tr><th>แพลตฟอร์ม</th><th>${h}</th><th>มูลค่าก่อน VAT</th><th>ภาษีขาย</th></tr></thead><tbody><tr><th>GrabFood</th><td>${z(t.sales)}</td><td>${z(t.base)}</td><td>${z(t.out)}</td></tr><tr><th>Shopee รายได้</th><td>${z(sp.sale.total.net)}</td><td>${z(sp.sale.total.base)}</td><td>${z(sp.sale.total.vat)}</td></tr><tr><th>Shopee ลดหนี้</th><td>${z(-sp.back.total.net)}</td><td>${z(-sp.back.total.base)}</td><td>${z(-sp.back.total.vat)}</td></tr><tr class="off"><th>LINE MAN</th><td colspan="3">ยังไม่รองรับ</td></tr></tbody><tfoot><tr><th>รวม</th><td>${f(t.sales + sp.net)}</td><td>${f(t.base + sp.base)}</td><td>${f(t.out + sp.vat)}</td></tr></tfoot></table></div></section>`;
@@ -270,13 +296,13 @@ function saleView(t, vat, sp) {
 }
 function buyView(t, vat, bill) {
   const more = [["ค่าธรรมเนียม Shopee", "ใบกำกับภาษี", bill.f, vat], ["ค่าขนส่ง SPX", "ใบเสร็จ", bill.s, false]].filter(x => x[2].n).map(([n, d, x, v]) => ({ n, d: `${d} ${x.n} ใบ`, b: v ? x.base : x.total, v: v ? x.vat : 0, ok: v }));
-  return `<section class="v2-card pf-card"><h2>ภาษีซื้อ ${S.ch === "all" ? "ทุกแพลตฟอร์ม" : "GrabFood"} ${perName(S.per)}</h2><p>${more.length ? "Shopee และ SPX ใช้ยอดตามเอกสารจริง ส่วน GrabFood เป็น" : ""}ยอดประมาณจากค่าธรรมเนียมในรายงานรายวัน ใช้เทียบกับใบกำกับภาษีจริง</p><div class="pf-scroll"><table><thead><tr><th>รายการ</th><th>เลขที่ใบกำกับ</th><th>มูลค่าก่อน VAT</th><th>ภาษีซื้อ</th><th>สถานะ</th><th></th></tr></thead><tbody>${t.fees.map(x => `<tr><th>${x.name}<small>GrabFood</small></th><td>${esc(x.no || "–")}</td><td>${z(x.b)}</td><td>${z(x.v)}</td><td class="${x.plain || !vat ? "" : x.no ? "pf-ok" : "pf-bad"}">${x.plain || !vat ? "ไม่มีภาษีซื้อ" : x.no ? "มีใบแล้ว" : "ยังไม่มีใบ"}</td><td>${x.plain || !vat ? "" : `<button class="pf-link" data-pf-inv="${x.k}">${x.no ? "แก้เลขที่" : "ใส่เลขที่"}</button>`}</td></tr>`).join("") + more.map(x => `<tr><th>${x.n}<small>${x.d}</small></th><td>–</td><td>${z(x.b)}</td><td>${z(x.v)}</td><td class="${x.ok ? "pf-ok" : ""}">${x.ok ? "มีใบแล้ว" : "ไม่มีภาษีซื้อ"}</td><td></td></tr>`).join("") || empty(6)}</tbody>${t.fees.length || more.length ? `<tfoot><tr><th>รวม</th><td></td><td>${f(t.feeBase + sum(more, "b"))}</td><td>${f(t.inn + sum(more, "v"))}</td><td></td><td></td></tr></tfoot>` : ""}</table></div></section>`;
+  return `<section class="v2-card pf-card"><h2>ภาษีซื้อ ${S.ch === "all" ? "ทุกแพลตฟอร์ม" : "GrabFood"} ${perName(S.per)}</h2><p>${t.fees.some(x => !x.real) ? `${more.length || t.fees.some(x => x.real) ? "รายการที่มีใบใช้ยอดตามเอกสารจริง รายการ GrabFood ที่ไม่มีใบเป็น" : ""}ยอดประมาณจากค่าธรรมเนียมในรายงานรายวัน ใช้เทียบกับใบกำกับภาษีจริง` : more.length || t.fees.length ? "ใช้ยอดตามเอกสารจริงทุกรายการ" : "วาง PDF ใบกำกับภาษีได้ทั้งเดือนพร้อมกัน"}</p><div class="pf-scroll"><table><thead><tr><th>รายการ</th><th>เลขที่ใบกำกับ</th><th>มูลค่าก่อน VAT</th><th>ภาษีซื้อ</th><th>สถานะ</th><th></th></tr></thead><tbody>${t.fees.map(x => `<tr><th>${x.name}<small>${x.real ? "Grab " + x.no : "GrabFood"}</small></th><td>${esc(!x.real && x.no || "–")}</td><td>${z(x.b)}</td><td>${z(x.v)}</td><td class="${x.plain || !vat ? "" : x.no ? "pf-ok" : "pf-bad"}">${x.plain || !vat ? "ไม่มีภาษีซื้อ" : x.no ? "มีใบแล้ว" : "ยังไม่มีใบ"}</td><td>${x.plain || x.real || !vat ? "" : `<button class="pf-link" data-pf-inv="${x.k}">${x.no ? "แก้เลขที่" : "ใส่เลขที่"}</button>`}</td></tr>`).join("") + more.map(x => `<tr><th>${x.n}<small>${x.d}</small></th><td>–</td><td>${z(x.b)}</td><td>${z(x.v)}</td><td class="${x.ok ? "pf-ok" : ""}">${x.ok ? "มีใบแล้ว" : "ไม่มีภาษีซื้อ"}</td><td></td></tr>`).join("") || empty(6)}</tbody>${t.fees.length || more.length ? `<tfoot><tr><th>รวม</th><td></td><td>${f(t.feeBase + sum(more, "b"))}</td><td>${f(t.inn + sum(more, "v"))}</td><td></td><td></td></tr></tfoot>` : ""}</table></div></section>`;
 }
 function checks(t, vat, sp) {
-  if (S.ch === "sp") t = { rows: [] };
+  if (S.ch === "sp") t = { rows: [], fees: [] };
   if (S.ch === "grab" || S.side !== "s") sp = { rows: [], shops: [] };
-  const bill = calcBill(S.ch === "grab" || S.side === "s" ? [] : undefined);
-  if (!t.rows.length && !sp.rows.length && !bill.rows.length && vat.src !== "none") return "";
+  const bill = calcBill(S.ch === "grab" || S.side === "s" ? [] : undefined), gb = S.ch === "sp" || S.side === "s" ? [] : gbRows();
+  if (!t.rows.length && !sp.rows.length && !bill.rows.length && !gb.length && vat.src !== "none") return "";
   const L = [], add = (bad, s) => L.push(`<div class="pf-note${bad ? " bad" : ""}"><b>${bad ? "ต้องตรวจ" : "ผ่าน"}</b><span>${s}</span></div>`);
   if (vat.src === "none") add(1, "ไม่พบงาน ภ.พ.30 ของบริษัทนี้ จึงคำนวณแบบจด VAT ไว้ก่อน ตั้งสถานะได้ที่ ข้อมูลหัวรายงานและ VAT ด้านล่าง");
   else if (!vat.on) add(0, "คำนวณแบบไม่จด VAT ค่าธรรมเนียมจึงเป็นค่าใช้จ่ายเต็มจำนวน");
@@ -289,6 +315,14 @@ function checks(t, vat, sp) {
   for (const s of sp.shops) {
     const w = spWarn(sp.rows.filter(o => o.shop === s), D.spInfo[s + "|" + S.per] || {}, S.per), n = s === SP ? SP : `${SP} ${esc(s)}`;
     if (w.length) w.forEach(m => add(1, `${n}: ${esc(m)}`)); else add(0, `${n}: ไม่พบสัญญาณว่าไฟล์ขาดช่วง`);
+  }
+  if (gb.length) {
+    const tax = headOf().tax, w = gb.filter(o => tax && o.bTax && o.bTax !== tax).length, e = gb.filter(GrabBills.issue).length, g = gbGaps(gb, S.per);
+    if (w) add(1, `มีใบกำกับ Grab ${w} ใบที่ออกให้เลขผู้เสียภาษีอื่น ไม่ใช่ ${esc(tax)} ของบริษัทนี้`);
+    if (e) add(1, `มีใบกำกับ Grab ${e} ใบที่ยอดในใบไม่ลงตัว ดูช่องตรวจยอดในแท็บ GrabFood แล้วเทียบกับ PDF`);
+    g.forEach(m => add(1, esc(m))); if (!w && !e && !g.length) add(0, "ใบกำกับ Grab ครบทุกวัน และยอดในใบลงตัวทุกใบ");
+    if (t.off.length) add(1, `ยอดในใบกำกับ Grab ไม่ตรงกับรายงานรายวันของวันที่ ${t.off.map(d => +d.slice(8)).join(", ")}`);
+    add(0, `ภาษีหัก ณ ที่จ่าย Grab ${f(GrabBills.total(gb).wht)} บาท คำนวณ 3% จากค่าบริการ และ 2% จากค่าโฆษณา ในใบกำกับไม่ได้ระบุ`);
   }
   if (t.rows.length && S.side === "p" && vat.on) { const w = r2(t.inn - t.innOk); add(w, w ? `ภาษีซื้อ ${f(w)} บาทยังไม่มีใบกำกับภาษี จึงยังใช้ไม่ได้` : "มีเลขที่ใบกำกับครบทุกรายการ"); }
   if (bill.rows.length) {
@@ -318,7 +352,18 @@ function billCard(q) {
     ${warn.map(w => `<p class="pf-bad">${esc(w)}</p>`).join("")}
     <div class="pf-bar"><label class="pf-co">นำเข้าให้บริษัท<select data-pf-qco="${q.id}">${coOpts(q.co)}</select></label><button class="pf-btn main" data-pf-imp="${q.id}">นำเข้า</button><button class="pf-btn" data-pf-del="${q.id}">ไม่เอาไฟล์นี้</button></div></section>`;
 }
+function gbCard(q) {
+  const pers = [...new Set(q.gb.map(o => o.date.slice(0, 7)))].sort(), tax = coTax(q.co), bad = q.gb.filter(GrabBills.issue).length, warn = [];
+  if (q.bTax && tax && q.bTax !== tax) warn.push(`ใบกำกับออกให้เลขผู้เสียภาษี ${q.bTax} แต่บริษัทที่เลือกคือ ${tax}`);
+  else if (!q.bTax || !tax) warn.push("เทียบเลขผู้เสียภาษีกับบริษัทไม่ได้ ตรวจว่าเลือกบริษัทถูก");
+  if (bad) warn.push(`มี ${bad} ใบที่ยอดในใบไม่ลงตัว`); if (q.dup) warn.push(`มีไฟล์ซ้ำ ${q.dup} ใบ นับครั้งเดียว`);
+  return `<section class="v2-card pf-card pf-q"><h2>ใบกำกับภาษี Grab ${q.gb.length} ใบ</h2>
+    <p>${pers.map(p => { const r = q.gb.filter(o => o.date.slice(0, 7) === p); warn.push(...gbGaps(r, p).map(m => `${perName(p)} ${m}`)); return perName(p) + " " + gbKinds(r).filter(x => x.t.n).map(x => `${x.name} ${x.t.n} ใบ ก่อน VAT ${f(x.t.base)} VAT ${f(x.t.vat)}`).join(" "); }).join("<br>")}</p>
+    ${warn.map(w => `<p class="pf-bad">${esc(w)}</p>`).join("")}
+    <div class="pf-bar"><label class="pf-co">นำเข้าให้บริษัท<select data-pf-qco="${q.id}">${coOpts(q.co)}</select></label><button class="pf-btn main" data-pf-imp="${q.id}">นำเข้า</button><button class="pf-btn" data-pf-del="${q.id}">ไม่เอาไฟล์นี้</button></div></section>`;
+}
 function card(q) {
+  if (q.gb) return gbCard(q);
   if (q.bills) return billCard(q);
   if (q.orders) return spCard(q);
   const per = [...new Set(q.rows.map(o => o.date.slice(0, 7)))].sort(), bad = q.rows.filter(issue).length;
@@ -352,11 +397,11 @@ async function shopeeOrders(file) {
   return o;
 }
 /** รวมเอกสารของผู้ซื้อรายเดียวกันเป็นการ์ดเดียว และเลือกบริษัทจากเลขผู้เสียภาษีในใบ */
-function queueBills(bills) {
-  for (const o of bills) {
-    o.shop = o.shop || SP; let q = queue.find(x => x.bills && x.bTax === o.bTax);
-    if (!q) { const own = o.bTax && coTax(S.co) !== o.bTax && companies.find(c => coTax(c.company_id) === o.bTax); queue.push(q = { id: "q" + ++seq, bills: [], bTax: o.bTax, dup: 0, co: own ? String(own.company_id) : S.co }); }
-    const k = q.bills.findIndex(x => x.no === o.no); if (k < 0) q.bills.push(o); else { q.bills[k] = o; q.dup++; }
+function queueBills(list, kind = "bills") {
+  for (const o of list) {
+    if (kind === "bills") o.shop = o.shop || SP; let q = queue.find(x => x[kind] && x.bTax === o.bTax);
+    if (!q) { const own = o.bTax && coTax(S.co) !== o.bTax && companies.find(c => coTax(c.company_id) === o.bTax); queue.push(q = { id: "q" + ++seq, [kind]: [], bTax: o.bTax, dup: 0, co: own ? String(own.company_id) : S.co }); }
+    const k = q[kind].findIndex(x => x.no === o.no); if (k < 0) q[kind].push(o); else { q[kind][k] = o; q.dup++; }
   }
 }
 async function take(files) {
@@ -368,6 +413,7 @@ async function take(files) {
       const pdf = /\.pdf$/i.test(file.name) || file.type === "application/pdf", L = pdf ? await pdfLines(file) : null;
       if (pdf && !L.length) throw new Error("เป็นภาพสแกน ไม่มีตัวอักษรให้อ่าน");
       const bills = pdf ? ShopeeBills.parse(L, file.name) : []; if (bills.length) { queueBills(bills); continue; }
+      const gb = pdf ? GrabBills.parse(L, file.name) : []; if (gb.length) { queueBills(gb, "gb"); continue; }
       const got = pdf ? parseGrab(L, file.name) : [];
       const orders = pdf ? null : await shopeeOrders(file);
       if (orders) {
@@ -375,7 +421,7 @@ async function take(files) {
         sp.clash += ShopeeCore.merge(sp.orders, orders); sp.files.push(file.name);
         sp.per = Object.entries(ShopeeCore.months(sp.orders)).sort((a, b) => b[1] - a[1])[0][0]; continue;
       }
-      if (!got.length) { notes.push({ msg: `${file.name}: ยังไม่รู้จักไฟล์รูปแบบนี้ ตอนนี้อ่านได้รายงานรายวันของ GrabFood ไฟล์คำสั่งซื้อของ Shopee ใบกำกับภาษี Shopee และใบเสร็จ SPX`, shape: await layoutOf(file, L).catch(() => "") }); continue; }
+      if (!got.length) { notes.push({ msg: `${file.name}: ยังไม่รู้จักไฟล์รูปแบบนี้ ตอนนี้อ่านได้รายงานรายวันของ GrabFood ใบกำกับภาษี Grab ไฟล์คำสั่งซื้อของ Shopee ใบกำกับภาษี Shopee และใบเสร็จ SPX`, shape: await layoutOf(file, L).catch(() => "") }); continue; }
       for (const o of got) {
         if (!o.date) { notes.push({ msg: `${file.name}: อ่านวันที่ในรายงานไม่ได้ เปลี่ยนชื่อไฟล์ให้มีวันที่แบบ 2026-11-12 แล้วลองใหม่ หรือเพิ่มวันเองในแท็บ GrabFood` }); continue; }
         const own = meta.shop[o.shop], known = own && coName(own);
@@ -397,18 +443,22 @@ async function importShopee(q) {
   S.per = q.per; S.ch = "sp"; S.side = "s"; S.shop = ""; queue = queue.filter(x => x !== q);
   await save(); draw(); showToast(`นำเข้า Shopee ${perName(q.per)} แล้ว${had.includes(shop) ? " แทนที่ของเดิม" : ""}`);
 }
-async function importBills(q) {
-  const tax = coTax(q.co);
+async function importBills(q, kind = "bills") {
+  const grab = kind === "gb", store = grab ? "gb" : "bill", list = q[kind], tax = coTax(q.co);
   if (q.bTax && tax && q.bTax !== tax && !confirm(`เอกสารออกให้เลขผู้เสียภาษี ${q.bTax}\nแต่ ${coName(q.co)} คือ ${tax}\nกดตกลงถ้าแน่ใจว่านำเข้าถูกบริษัท`)) return draw();
   if (q.co !== S.co) await loadCompany(q.co);
-  const nos = new Set(q.bills.map(o => o.no)), had = D.bill.filter(o => nos.has(o.no)).length, n = {}; q.bills.forEach(o => { const p = o.date.slice(0, 7); n[p] = (n[p] || 0) + 1; });
-  D.bill = D.bill.filter(o => !nos.has(o.no)).concat(q.bills);
-  S.per = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; S.ch = "sp"; S.side = "p"; S.shop = ""; queue = queue.filter(x => x !== q);
-  await save(); draw(); showToast(`นำเข้าค่าใช้จ่าย Shopee ${q.bills.length} ใบ${had ? ` แทนที่ของเดิม ${had} ใบ` : ""}`);
+  const nos = new Set(list.map(o => o.no)), had = D[store].filter(o => nos.has(o.no)).length, n = {}; list.forEach(o => { const p = o.date.slice(0, 7); n[p] = (n[p] || 0) + 1; });
+  D[store] = D[store].filter(o => !nos.has(o.no)).concat(list);
+  S.per = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0]; S.ch = grab ? "grab" : "sp"; S.side = "p"; S.shop = ""; queue = queue.filter(x => x !== q);
+  await save(); draw(); showToast(`นำเข้า${grab ? "ใบกำกับภาษี Grab" : "ค่าใช้จ่าย Shopee"} ${list.length} ใบ${had ? ` แทนที่ของเดิม ${had} ใบ` : ""}`);
 }
 async function deleteBills() {
   if (!confirm(`ลบค่าใช้จ่าย Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากเบราว์เซอร์นี้`)) return;
   const gone = new Set(billRows()); D.bill = D.bill.filter(o => !gone.has(o)); S.shop = ""; await save(); draw();
+}
+async function deleteGb() {
+  if (!confirm(`ลบใบกำกับภาษี Grab ${perName(S.per)} ออกจากเบราว์เซอร์นี้`)) return;
+  const gone = new Set(gbRows()); D.gb = D.gb.filter(o => !gone.has(o)); await save(); draw();
 }
 async function deleteShopee() {
   if (!confirm(`ลบข้อมูล Shopee ${perName(S.per)}${S.shop ? " ร้าน " + S.shop : ""} ออกจากเบราว์เซอร์นี้`)) return;
@@ -416,6 +466,7 @@ async function deleteShopee() {
 }
 async function importCard(q) {
   if (q.bills) return importBills(q);
+  if (q.gb) return importBills(q, "gb");
   if (q.orders) return importShopee(q);
   if (q.co !== S.co) await loadCompany(q.co);
   const days = new Set(q.rows.map(o => o.date)), old = D.grab.filter(o => o.shop === q.shop && days.has(o.date)).length;
@@ -472,7 +523,7 @@ function download(name, data, type) {
 }
 /** part = "รายได้" หรือ "ลดหนี้" คือไฟล์ของ Shopee ไม่ระบุคือ GrabFood */
 async function book(E, part) {
-  const vat = vatOf().on, t = calc(rowsOf(), vat, D.inv[S.per] || {}), sale = S.side === "s", W = new E.Workbook(), fmt = '#,##0.00;-#,##0.00;"-"', L = "ABCDEFGHIJKLMN", h = headOf(), name = h.name;
+  const vat = vatOf().on, t = calc(rowsOf(), vat, D.inv[S.per] || {}, gbRows()), sale = S.side === "s", W = new E.Workbook(), fmt = '#,##0.00;-#,##0.00;"-"', L = "ABCDEFGHIJKLMN", h = headOf(), name = h.name;
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } }, box = { top: thin, left: thin, bottom: thin, right: thin }, F = (formula, result) => ({ formula, result });
   const mk = (n, w, o) => { const x = W.addWorksheet(n, o); x.columns = w.map(width => ({ width })); return x; };
   const paint = (x, r, k, o = {}) => { for (let i = 1; i <= k; i++) { const e = x.getCell(r, i); e.font = { name: "Arial", size: 10, bold: !!o.bold }; e.border = box; if (o.fill) e.fill = { type: "pattern", pattern: "solid", fgColor: { argb: o.fill } }; if (!o.head && !(o.text || [1]).includes(i)) e.numFmt = fmt; if (o.head) e.alignment = { horizontal: "center", vertical: "middle", wrapText: true }; } };
@@ -528,6 +579,22 @@ async function billBook(E) {
   sheet("Expense", 2, [10, 13.1, 34, 31, 20.6, 14.9, 21, 20.3, 20.1, 19], "ยอดก่อนภาษีมูลค่าเพิ่ม", b.ship, b.s);
   return W.xlsx.writeBuffer();
 }
+/** ค่าบริการหรือค่าโฆษณา Grab แบบเดียวกับฟอร์มที่ผู้ใช้กรอกเอง: วันละแถวครบเดือน แยกไฟล์ละชนิด เลขที่ใบอยู่ชีตที่สอง */
+async function gbBook(E, kind) {
+  const W = new E.Workbook(), x = gbKinds(gbRows()).find(k => k.k === kind), h = headOf(), nf = '#,##0.00;-#,##0.00;"-"', thin = { style: "thin" }, box = { top: thin, left: thin, bottom: thin, right: thin }, F = (formula, result) => ({ formula, result });
+  const page = { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } }, serial = d => new Date(d + "T00:00:00Z");
+  const sheet = (name, w, title) => { const s = W.addWorksheet(name, page), k = w.length; s.columns = w.map(width => ({ width })); [title, h.name, h.addr, "เลขผู้เสียภาษี " + h.tax + (h.br ? ` (${branch(h.br)})` : ""), "เดือน " + perName(S.per)].forEach((v, i) => { s.mergeCells(i + 1, 1, i + 1, k); const c = s.getCell(i + 1, 1); c.value = v; c.font = { name: "Tahoma", size: 11, bold: true }; c.alignment = { horizontal: i === 4 ? "right" : "center" }; }); return s; };
+  const row = (s, r, vals, bold, from) => vals.forEach((v, i) => { const c = s.getCell(r, i + 1); c.value = v; c.font = { name: "Tahoma", size: 10, bold }; c.border = box; if (r > 7) c.alignment = { horizontal: i + 1 < from ? "center" : "right" }; else c.alignment = { horizontal: "center", vertical: "middle" }; if (r > 7) c.numFmt = v instanceof Date ? "d/m/yyyy" : i + 1 >= from ? nf : "General"; });
+  const cols = [x.name, "ยอด Vat", `หัก ณ ที่จ่าย ${x.rate}%`, "ยอดรวมสุทธิ"], days = GrabBills.days(x.rows, S.per), t = x.t;
+  const a = sheet(x.name, [14, 18, 16, 20, 18], `สรุป${x.name} ${GrabBills.SELLER.name}`); row(a, 7, ["วันที่", ...cols], true, 2);
+  days.forEach((d, i) => { const r = 8 + i; row(a, r, [serial(d.date), d.base, d.vat, d.wht, F(`B${r}+C${r}-D${r}`, d.net)], false, 2); });
+  const sumRow = (s, r, lead, first, vals) => { row(s, r, [...lead, ...vals.map((v, i) => { const l = "ABCDEFG"[lead.length + i]; return F(`SUM(${l}${first}:${l}${r - 1})`, v); })], true, lead.length + 1); };
+  sumRow(a, 8 + days.length, ["รวม"], 8, [t.base, t.vat, t.wht, t.net]);
+  const b = sheet("ใบกำกับภาษี", [14, 26, 18, 16, 20, 18], `ใบกำกับภาษี${x.name} ${GrabBills.SELLER.name} เลขผู้เสียภาษี ${GrabBills.SELLER.tax}`); row(b, 7, ["วันที่", "เลขที่ใบกำกับภาษี", ...cols], true, 3);
+  x.rows.forEach((o, i) => { const r = 8 + i; row(b, r, [serial(o.date), o.no, o.base, o.vat, F(`ROUND(C${r}*${x.rate}%,2)`, GrabBills.wht(o)), F(`C${r}+D${r}-E${r}`, GrabBills.net(o))], false, 3); });
+  sumRow(b, 8 + x.rows.length, ["รวม", `${t.n} ใบ`], 8, [t.base, t.vat, t.wht, t.net]);
+  return W.xlsx.writeBuffer();
+}
 async function exportXls() {
   const h = headOf(), miss = [!sheetHead().name && "ชื่อเต็ม", !h.tax && "เลขผู้เสียภาษี", !h.br && "สาขา", !h.addr && "ที่อยู่"].filter(Boolean);
   if (miss.length && !confirm(`หัวรายงานยังขาด ${miss.join(", ")}\nกดตกลงเพื่อส่งออกแบบเว้นว่าง หรือยกเลิกเพื่อกรอกก่อน`)) return editHead();
@@ -536,11 +603,13 @@ async function exportXls() {
   const sp = S.side === "s" && S.ch !== "grab" ? spRows() : [], out = [];
   if (sp.length) out.push(["รายได้ Shopee", "รายได้"]);
   if (sp.some(o => o.rOrders)) out.push(["ลดหนี้ Shopee", "ลดหนี้"]);
-  if (S.ch !== "sp" && rowsOf().length) out.push([(S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ") + " Grab"]);
+  // มีใบกำกับ Grab แล้วส่งออกตามใบ แยกไฟล์ค่าบริการกับค่าโฆษณา ไม่มีใบจึงส่งออกยอดประมาณ
+  const gb = S.side === "p" && S.ch !== "sp" ? gbKinds(gbRows()).filter(x => x.t.n) : []; gb.forEach(x => out.push([x.name + " Grab", x.k]));
+  if (S.ch !== "sp" && rowsOf().length && !gb.length) out.push([(S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ") + " Grab"]);
   if (S.side === "p" && S.ch !== "grab" && billRows().length) out.push(["ค่าใช้จ่าย Shopee", "ค่าใช้จ่าย"]);
   try {
     await lib("excel"); const files = [], tail = `${coName(S.co)} ${S.per}.xlsx`; // สร้างให้ครบก่อนค่อยดาวน์โหลด
-    for (const [n, part] of out) files.push([`${n} ${tail}`, await (part === "ค่าใช้จ่าย" ? billBook(ExcelJS) : book(ExcelJS, part))]);
+    for (const [n, part] of out) files.push([`${n} ${tail}`, await (part === "ค่าใช้จ่าย" ? billBook(ExcelJS) : GrabBills.KIND[part] ? gbBook(ExcelJS, part) : book(ExcelJS, part))]);
     for (const [i, [n, data]] of files.entries()) { if (i) await new Promise(ok => setTimeout(ok, 600)); download(n, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); }
     showToast(files.length > 1 ? `บันทึก Excel ${files.length} ไฟล์แล้ว` : "บันทึก Excel แล้ว");
   }
@@ -564,6 +633,7 @@ async function restore(file) {
       d.sp = (Array.isArray(s.sp) ? s.sp : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date)).map(o => { const x = { shop: T(o.shop, 60) || SP, date: o.date }; DAY.forEach(k => x[k] = +o[k] || 0); return x; });
       for (const o of d.sp) { const k = o.shop + "|" + o.date.slice(0, 7), i = s.spInfo?.[k] || {}; d.spInfo[k] = { maxDone: /^20\d\d-\d\d-\d\d$/.test(i.maxDone) ? i.maxDone : "", open: +i.open || 0, other: +i.other || 0 }; if (o.shop !== SP) meta.spShop[id] = o.shop; }
       d.bill = (Array.isArray(s.bill) ? s.bill : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date) && o.no && ["vat", "exp"].includes(o.kind)).map(o => { const x = { no: T(o.no, 60), kind: o.kind, date: o.date }; ["seller", "sTax", "sBr", "bTax", "shop", "file"].forEach(k => x[k] = T(o[k])); ["base", "vat", "total", "rate", "wht"].forEach(k => x[k] = +o[k] || 0); return x; });
+      d.gb = (Array.isArray(s.gb) ? s.gb : []).filter(o => /^20\d\d-\d\d-\d\d$/.test(o.date) && o.no && Object.hasOwn(GrabBills.KIND, o.kind)).map(o => { const x = { no: T(o.no, 60), kind: o.kind, date: o.date, used: /^20\d\d-\d\d-\d\d$/.test(o.used) ? o.used : o.date }; ["bTax", "bBr", "partner", "file"].forEach(k => x[k] = T(o[k])); ["base", "vat", "total", "items"].forEach(k => x[k] = +o[k] || 0); return x; });
       for (const p in s.inv || {}) if (/^20\d\d-\d\d$/.test(p)) { d.inv[p] = {}; for (const [k] of FEES) if (s.inv[p][k]?.no) d.inv[p][k] = { no: T(s.inv[p][k].no, 60), date: /^20\d\d-\d\d-\d\d$/.test(s.inv[p][k].date) ? s.inv[p][k].date : "" }; }
       d.head = { tax: T(H.tax, 13), br: T(H.br, 5), addr: T(H.addr), vat: ["y", "n"].includes(H.vat) ? H.vat : "" }; await kv("put", d, "co:" + id);
       d.grab.forEach(o => meta.shop[o.shop] = id);
@@ -584,7 +654,7 @@ function bind(root) {
     else if (d.pfDel) { queue = queue.filter(q => q.id !== d.pfDel); draw(); }
     else if (d.pfNote) { notes.splice(+d.pfNote, 1); draw(); }
     else if (d.pfShape) { try { await navigator.clipboard.writeText(notes[+d.pfShape].shape); showToast("คัดลอกแล้ว ตรวจว่าไม่มีข้อมูลลูกค้าก่อนส่งต่อ"); } catch (x) { showToast("เบราว์เซอร์ไม่ยอมให้คัดลอก"); } }
-    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfSpDel") deleteShopee(); else if (b.id === "pfBillDel") deleteBills(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup();
+    else if (b.id === "pfAdd") editDay(); else if (b.id === "pfSpDel") deleteShopee(); else if (b.id === "pfBillDel") deleteBills(); else if (b.id === "pfGbDel") deleteGb(); else if (b.id === "pfHead") editHead(); else if (b.id === "pfXls") exportXls(); else if (b.id === "pfBackup") backup();
   });
   root.addEventListener("change", async e => {
     const t = e.target;
@@ -592,7 +662,7 @@ function bind(root) {
     else if (t.id === "pfPer") { S.per = t.value; draw(); $("pfPer")?.focus(); }
     else if (t.id === "pfShop") { S.shop = t.value; draw(); $("pfShop")?.focus(); }
     else if (t.id === "pfFile") take(t.files); else if (t.id === "pfRestore") { if (t.files[0]) restore(t.files[0]); }
-    else if (t.dataset.pfQco) { const q = queue.find(q => q.id === t.dataset.pfQco); q.co = t.value; if (q.orders || q.bills) { draw(); root.querySelector(`[data-pf-qco="${q.id}"]`)?.focus(); } }
+    else if (t.dataset.pfQco) { const q = queue.find(q => q.id === t.dataset.pfQco); q.co = t.value; if (q.orders || q.bills || q.gb) { draw(); root.querySelector(`[data-pf-qco="${q.id}"]`)?.focus(); } }
     else if (t.dataset.pfQper) { const q = queue.find(q => q.id === t.dataset.pfQper); q.per = t.value; draw(); root.querySelector(`[data-pf-qper="${q.id}"]`)?.focus(); }
     else if (t.dataset.pfQshop) queue.find(q => q.id === t.dataset.pfQshop).shop = t.value;
   });
@@ -614,5 +684,5 @@ async function render() {
   // เปิดที่งวดเดียวกับหน้าหลักเสมอ
   const x = getTaxMonth(); S.per = `${x.year - 543}-${p2(x.month)}`; draw();
 }
-window.AccPlatform = { render, _test: { parseGrab, calc, split, missing, shape, taxOK, book, billBook, state: () => ({ S, D, meta }) } };
+window.AccPlatform = { render, _test: { parseGrab, calc, split, missing, shape, taxOK, book, billBook, gbBook, state: () => ({ S, D, meta }) } };
 })();
