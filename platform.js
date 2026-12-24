@@ -215,7 +215,7 @@ function draw() {
     <div class="pf-bar">
       <label class="pf-co">บริษัท<select id="pfCo">${coOpts(S.co)}</select></label>
       <label class="pf-per">งวด<select id="pfPer">${periods().map(p => opt(p, perName(p) + (seen.has(p) ? " •" : ""), S.per)).join("")}</select></label>
-      <button class="pf-btn main" id="pfXls"${canExport ? "" : " disabled"}>ส่งออกรายงาน${!sale ? "ภาษีซื้อ" : onSp ? "รายได้และลดหนี้" : "ภาษีขาย"}</button>
+      <button class="pf-btn main" id="pfXls"${canExport ? "" : " disabled"}>ส่งออกรายงาน${!sale ? "ภาษีซื้อ" : onSp ? (sp.back.total.orders ? "รายได้และลดหนี้" : "รายได้") : "ภาษีขาย"}</button>
     </div>
     <div class="pf-side" role="group" aria-label="เลือกภาษีขายหรือภาษีซื้อ">
       <button data-pf-side="s" aria-pressed="${sale}"><b>ภาษีขาย</b><span>ยอดขายผ่านแพลตฟอร์ม</span></button>
@@ -405,7 +405,8 @@ function editHead() {
 function download(name, data, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name.replace(/[\\/:*?"<>|]/g, " "); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-async function book(E) {
+/** part = "รายได้" หรือ "ลดหนี้" คือไฟล์ของ Shopee ไม่ระบุคือ GrabFood */
+async function book(E, part) {
   const vat = vatOf().on, t = calc(rowsOf(), vat, D.inv[S.per] || {}), sale = S.side === "s", W = new E.Workbook(), fmt = '#,##0.00;-#,##0.00;"-"', L = "ABCDEFGHIJKLMN", h = headOf(), name = h.name;
   const thin = { style: "thin", color: { argb: "FFBFBFBF" } }, box = { top: thin, left: thin, bottom: thin, right: thin }, F = (formula, result) => ({ formula, result });
   const mk = (n, w, o) => { const x = W.addWorksheet(n, o); x.columns = w.map(width => ({ width })); return x; };
@@ -413,20 +414,18 @@ async function book(E) {
   const HEAD = { bold: 1, fill: "FFE2EFDA", head: 1 }, TOT = { bold: 1, fill: "FFD9E1F2" };
   const title = (x, k, tt, noShop) => [tt, name + (h.br ? ` (${branch(h.br)})` : "") + (S.shop && !noShop ? " / " + S.shop : ""), "ที่อยู่สถานประกอบการ   " + h.addr, "เลขประจำตัวผู้เสียภาษี   " + h.tax, "เดือนภาษี " + perName(S.per)].forEach((v, i) => { x.mergeCells(i + 1, 1, i + 1, k); const c = x.getCell(i + 1, 1); c.value = v; c.font = { name: "Arial", bold: true, size: i ? 11 : 16 }; c.alignment = { horizontal: i === 4 ? "right" : "center" }; });
   const page = { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 }, views: [{ state: "frozen", ySplit: 6 }] };
-  if (sale && S.ch !== "grab") {
+  if (part) {
     const sp = calcSp(vat), nf = "#,##0.00;[Red]\\-#,##0.00;\\-", shop = sp.shops.filter(s => s !== SP).join(", ");
-    if (sp.rows.length) for (const [tab, T] of [["รายได้", sp.sale], ["ลดหนี้", sp.back]]) {
-      // แบบเดียวกับรายงานที่ผู้ใช้ทำเอง: ครบทุกวันของเดือน แล้วสรุปรวม VAT และก่อน VAT ท้ายตาราง
-      const a = mk(tab, [18, 18, 28, 26, 18, 18, 14], { ...page, views: [] }), n = T.days.length, e = 6 + n, q = e + 1, t = T.total, ex = v => vat ? v / 1.07 : v;
-      const row = (r, vals, bold, fill, first) => { a.getRow(r).values = vals; paint(a, r, 7, { bold, fill }); for (let i = 1; i <= 7; i++) { const c = a.getCell(r, i); c.alignment = { horizontal: i > 1 ? "right" : first, vertical: "middle" }; if (i > 1) c.numFmt = nf; } };
-      title(a, 7, "รายงานภาษีขาย (Shopee)" + (shop ? " " + shop : ""), 1);
-      a.getRow(6).values = ["วันที่ทำการสั่งซื้อ", "ราคาขายสุทธิ", "โค้ดส่วนลดชำระโดยผู้ขาย", "ค่าจัดส่งที่ชำระโดยผู้ซื้อ", "ยอดเงินสุทธิ", "มูลค่าสินค้า", "Vat"]; paint(a, 6, 7, HEAD); a.getRow(6).height = 22;
-      T.days.forEach((o, i) => { const r = 7 + i; row(r, [dmy(o.date), o.sale, o.code, o.ship, F(`B${r}-C${r}+D${r}`, o.net), F(vat ? `E${r}/1.07` : `E${r}`, o.base), F(`E${r}-F${r}`, o.vat)], false, "", "center"); });
-      row(q, ["", ...[t.sale, t.code, t.ship, t.net, t.base, t.vat].map((v, i) => F(`SUM(${L[i + 1]}7:${L[i + 1]}${e})`, v))], true, "FFD9E2F3", "left");
-      const trio = (r, s, form, val) => row(r, [s, form("B"), "", form("D"), form("E"), "", ""].map((x, i) => i && x ? F(x, val([0, t.sale, 0, t.ship, t.net][i])) : x), true, "", "left"), d = vat ? "/1.07" : "";
-      trio(q + 1, "รายได้รวม", c => `${c}${q}`, v => v); trio(q + 2, "VAT", c => `${c}${q}-${c}${q}${d}`, v => v - ex(v)); trio(q + 3, "ก่อนVAT", c => `${c}${q}${d}`, ex);
-    }
-    if (S.ch === "sp" || !t.rows.length) return W.xlsx.writeBuffer();
+    // แบบเดียวกับรายงานที่ผู้ใช้ทำเอง: ครบทุกวันของเดือน แล้วสรุปรวม VAT และก่อน VAT ท้ายตาราง
+    const T = part === "ลดหนี้" ? sp.back : sp.sale, a = mk(part, [18, 18, 28, 26, 18, 18, 14], { ...page, views: [] }), n = T.days.length, e = 6 + n, q = e + 1, t = T.total, ex = v => vat ? v / 1.07 : v;
+    const row = (r, vals, bold, fill, first) => { a.getRow(r).values = vals; paint(a, r, 7, { bold, fill }); for (let i = 1; i <= 7; i++) { const c = a.getCell(r, i); c.alignment = { horizontal: i > 1 ? "right" : first, vertical: "middle" }; if (i > 1) c.numFmt = nf; } };
+    title(a, 7, "รายงานภาษีขาย (Shopee)" + (shop ? " " + shop : ""), 1);
+    a.getRow(6).values = ["วันที่ทำการสั่งซื้อ", "ราคาขายสุทธิ", "โค้ดส่วนลดชำระโดยผู้ขาย", "ค่าจัดส่งที่ชำระโดยผู้ซื้อ", "ยอดเงินสุทธิ", "มูลค่าสินค้า", "Vat"]; paint(a, 6, 7, HEAD); a.getRow(6).height = 22;
+    T.days.forEach((o, i) => { const r = 7 + i; row(r, [dmy(o.date), o.sale, o.code, o.ship, F(`B${r}-C${r}+D${r}`, o.net), F(vat ? `E${r}/1.07` : `E${r}`, o.base), F(`E${r}-F${r}`, o.vat)], false, "", "center"); });
+    row(q, ["", ...[t.sale, t.code, t.ship, t.net, t.base, t.vat].map((v, i) => F(`SUM(${L[i + 1]}7:${L[i + 1]}${e})`, v))], true, "FFD9E2F3", "left");
+    const trio = (r, s, form, val) => row(r, [s, form("B"), "", form("D"), form("E"), "", ""].map((x, i) => i && x ? F(x, val([0, t.sale, 0, t.ship, t.net][i])) : x), true, "", "left"), d = vat ? "/1.07" : "";
+    trio(q + 1, "รายได้รวม", c => `${c}${q}`, v => v); trio(q + 2, "VAT", c => `${c}${q}-${c}${q}${d}`, v => v - ex(v)); trio(q + 3, "ก่อนVAT", c => `${c}${q}${d}`, ex);
+    return W.xlsx.writeBuffer();
   }
   if (sale) {
     const a = mk("รายงานภาษีขาย", [14, 16, 16, 18, 17, 16, 14], page), n = t.days.length, e = 6 + n, q = e + 1; title(a, 7, "รายงานภาษีขาย (GrabFood)");
@@ -452,9 +451,17 @@ async function exportXls() {
   const h = headOf(), miss = [!sheetHead().name && "ชื่อเต็ม", !h.tax && "เลขผู้เสียภาษี", !h.br && "สาขา", !h.addr && "ที่อยู่"].filter(Boolean);
   if (miss.length && !confirm(`หัวรายงานยังขาด ${miss.join(", ")}\nกดตกลงเพื่อส่งออกแบบเว้นว่าง หรือยกเลิกเพื่อกรอกก่อน`)) return editHead();
   const b = $("pfXls"); b.disabled = true;
-  const sp = S.side === "s" && S.ch !== "grab" && spRows().length, grab = S.ch !== "sp" && rowsOf().length;
-  const kind = !sp ? (S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ") + " Grab" : grab ? "ภาษีขาย Shopee และ Grab" : "รายได้และลดหนี้ Shopee";
-  try { await lib("excel"); download(`${kind} ${coName(S.co)} ${S.per}.xlsx`, await book(ExcelJS), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); showToast("บันทึก Excel แล้ว"); }
+  // Shopee แยกไฟล์รายได้กับลดหนี้ เดือนที่ไม่มีลดหนี้ออกเฉพาะไฟล์รายได้
+  const sp = S.side === "s" && S.ch !== "grab" ? spRows() : [], out = [];
+  if (sp.length) out.push(["รายได้ Shopee", "รายได้"]);
+  if (sp.some(o => o.rOrders)) out.push(["ลดหนี้ Shopee", "ลดหนี้"]);
+  if (S.ch !== "sp" && rowsOf().length) out.push([(S.side === "s" ? "ภาษีขาย" : "ภาษีซื้อ") + " Grab"]);
+  try {
+    await lib("excel"); const files = [], tail = `${coName(S.co)} ${S.per}.xlsx`; // สร้างให้ครบก่อนค่อยดาวน์โหลด
+    for (const [n, part] of out) files.push([`${n} ${tail}`, await book(ExcelJS, part)]);
+    for (const [i, [n, data]] of files.entries()) { if (i) await new Promise(ok => setTimeout(ok, 600)); download(n, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); }
+    showToast(files.length > 1 ? `บันทึก Excel ${files.length} ไฟล์แล้ว` : "บันทึก Excel แล้ว");
+  }
   catch (e) { console.error("Platform export error:", e); showToast(e.message || "สร้างไฟล์ไม่สำเร็จ"); }
   if ($("pfXls")) $("pfXls").disabled = false;
 }
