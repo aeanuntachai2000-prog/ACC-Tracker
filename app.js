@@ -3855,20 +3855,23 @@ function deskBar(s) {
     DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
-/** วงแหวนสัดส่วนสถานะ: ไล่สีเดียวกับหลอด เว้นช่องเล็ก ๆ ระหว่างช่วง */
+/** วงแหวนสัดส่วนสถานะ ปลายมน: วาดซ้อนกันจากช่วงหลังมาช่วงแรก ช่วงที่มีงานเดียวยังมองเห็น */
 function deskRing(s) {
+  const width = 22, r = (168 - width) / 2, round = 2 * Math.PI * r;
+  const circle = (cls, dash, offset = 0) =>
+    `<circle class="${cls}" cx="84" cy="84" r="${r}" stroke-width="${width}" stroke-dasharray="${dash}" stroke-dashoffset="${-offset}"/>`;
   const parts = DESK_LEVELS.filter(([cls]) => s[cls]);
-  const gap = parts.length > 1 ? .6 : 0;
-  // ช่วงที่มีงานเดียวต้องยังมองเห็น จึงมีความกว้างขั้นต่ำ
-  const share = cls => Math.max(s[cls] / s.required, .02);
+  const share = cls => Math.max(s[cls] / s.required, .03);
   const sum = parts.reduce((n, [cls]) => n + share(cls), 0);
   let at = 0;
-  const stops = parts.map(([cls]) => {
-    const from = at;
-    at += share(cls) / sum * 100;
-    return `var(--dk-${cls}) ${from}% ${at - gap}%,transparent ${at - gap}% ${at}%`;
+  const arcs = parts.map(([cls], i) => {
+    at += share(cls) / sum;
+    // ช่วงสุดท้ายเป็นวงเต็มอยู่ล่างสุด ช่วงก่อนหน้าทับอยู่ข้างบน
+    return i === parts.length - 1
+      ? circle(cls, "none")
+      : circle(cls, `${Math.max(at * round - width, .1)} ${round}`, width / 2);
   });
-  return `conic-gradient(${stops.join(",") || "var(--dk-line) 0 100%"})`;
+  return `<svg viewBox="0 0 168 168" aria-hidden="true">${arcs.reverse().join("") || circle("none", "none")}</svg>`;
 }
 
 function deskDateText(date) {
@@ -4013,9 +4016,8 @@ function renderDeskOverview() {
       <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
 
       <section class="dk-card dk-summary">
-        <div class="dk-hero${all.pct === 100 ? " full" : ""}" style="--ring:${deskRing(all)}"><b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-hero${all.pct === 100 ? " full" : ""}">${deskRing(all)}<b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)} งาน</span></div>
         <div class="dk-split">
-          ${deskBar(all)}
           <ul>
             ${DESK_LEVELS.map(([cls, label]) => `<li class="${cls}"><span>${label}</span><b>${formatNumber(all[cls])}</b>${
               cls === "doing" && all.waitRecord ? `<small>รอบันทึก ${formatNumber(all.waitRecord)}</small>` : ""}</li>`).join("")}
