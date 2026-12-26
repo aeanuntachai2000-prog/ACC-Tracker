@@ -2551,7 +2551,7 @@ function renderModule(page) {
   }
 
   if (page === "companies") {
-    renderCompaniesPage();
+    AccCompany.render();
     return;
   }
 
@@ -2640,62 +2640,7 @@ function renderSyncInfoPage() {
 }
 
 
-/* 12. COMPANIES PAGE */
-
-let v2CompaniesQuery = "";
-
-function renderCompaniesPage() {
-  currentPage = "companies";
-  v2Here = { label: "บริษัท", restore: () => { setActive("companies"); renderCompaniesPage(); } };
-  pageContent.innerHTML = `
-    <div class="v2 v2-more">
-      <div class="v2-company-head">
-        <h1>บริษัท</h1>
-        <span class="v2-muted">ทั้งหมด ${formatNumber(companies.length)} บริษัท</span>
-      </div>
-      <input class="v2-search" type="search" id="companySearch" placeholder="ค้นหาชื่อหรือรหัสบริษัท"
-        value="${escapeHTML(v2CompaniesQuery)}">
-      <div id="companyTableContainer"></div>
-    </div>
-  `;
-
-  document.getElementById("companySearch")
-    .addEventListener("input", e => { v2CompaniesQuery = e.target.value; renderCompanyTable(); });
-
-  renderCompanyTable();
-
-  location.hash = "companies";
-}
-
-function renderCompanyTable() {
-  const query = v2CompaniesQuery.trim().toLowerCase();
-  const filtered = companies.filter(company =>
-    getCompanyName(company).toLowerCase().includes(query) ||
-    String(getCompanyCode(company)).toLowerCase().includes(query)
-  );
-
-  const container = document.getElementById("companyTableContainer");
-  if (!container) return;
-
-  if (!filtered.length) {
-    container.innerHTML = `<p class="v2-empty">ไม่พบบริษัท</p>`;
-    return;
-  }
-
-  container.innerHTML = `
-    <section class="v2-list v2-rows v2-plain">
-      ${filtered.map(company => `
-        <button class="v2-company" onclick="v2OpenCompany('${escapeHTML(company.company_id ?? getCompanyCode(company))}')">
-          <div class="v2-row">
-            <strong>${escapeHTML(getCompanyName(company))}</strong>
-            <span class="v2-c-meta">${escapeHTML(getCompanyCode(company))}</span>
-            <span class="v2-chev" aria-hidden="true">›</span>
-          </div>
-        </button>`).join("")}
-    </section>
-    ${query ? `<p class="v2-muted v2-center">แสดง ${formatNumber(filtered.length)} จาก ${formatNumber(companies.length)} บริษัท</p>` : ""}
-  `;
-}
+/* 12. COMPANIES PAGE → company.js */
 
 
 /* 13. TASKS PAGE */
@@ -3057,6 +3002,9 @@ function rerenderCurrentView() {
     case "companyList":
       renderCompanyList();
       break;
+    case "companies":
+      AccCompany.redraw();
+      break;
     case "calendar":
       renderDueCalendar();
       break;
@@ -3248,6 +3196,7 @@ async function startApplication() {
 
     await Promise.all([
       loadCompanies(),
+      AccCompany.load(),
       loadTasks(),
       loadTaskTypes(),
       loadTaskStatuses(),
@@ -3648,11 +3597,12 @@ function v2PeriodTasks() {
   return monthly.concat(annual);
 }
 
-/** วันเริ่มกิจการ (companies.start_date) หรือ null */
+/** วันเริ่มกิจการ: วันจดทะเบียนที่กรอกในหน้าบริษัท ถ้าไม่มีใช้ companies.start_date หรือ null */
 function v2CompanyStart(companyId) {
   const c = companies.find(x => String(x.company_id) === String(companyId));
-  if (!c || !c.start_date) return null;
-  const d = new Date(c.start_date);
+  const started = AccCompany.registeredOn(companyId) || (c && c.start_date);
+  if (!started) return null;
+  const d = new Date(started);
   return isNaN(d) ? null : d;
 }
 
@@ -3843,6 +3793,7 @@ const V2_DESKTOP = window.matchMedia("(min-width:1180px)");
 V2_DESKTOP.addEventListener("change", () => {
   if (currentPage === "overview") renderOverview();
   if (currentPage === "companyList") renderCompanyList();
+  if (currentPage === "companies") AccCompany.redraw();
 });
 
 const DESK_TAX_GROUPS = ["ยื่นแบบรายเดือน", "ยื่นแบบประจำปี"];

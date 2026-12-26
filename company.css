@@ -1,0 +1,88 @@
+/* หน้า บริษัท: ใช้สีและการ์ดชุดเดียวกับหน้าหลักบนเดสท็อป (.dk-card) */
+.page-content:has(>.cp){max-width:none}
+.cp{--fs-h:15.5px;--fs:14px;--fs-s:12.5px;color:var(--dk-text);font-size:14px;font-variant-numeric:tabular-nums}
+.cp h1,.cp h2,.cp p{margin:0}
+.cp-title{display:flex;align-items:baseline;gap:14px;margin-bottom:12px}
+.cp-title h1{font-size:22px;font-weight:600;line-height:1.35}
+.cp-title p,.cp-quiet{color:var(--dk-sub)}
+.cp-grid{display:grid;grid-template-columns:minmax(330px,24%) minmax(0,1fr);gap:14px;align-items:start}
+.cp button{font-family:inherit}
+.cp-list .v2-search{height:40px;font-size:14px}
+.cp-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.cp-chip{border:1px solid var(--dk-line);background:none;color:var(--dk-sub);border-radius:99px;padding:4px 10px;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.cp-chip.on{border-color:var(--gold);color:var(--gold-light);background:color-mix(in srgb,var(--gold) 14%,transparent)}
+.cp-item{display:flex;align-items:center;gap:8px;width:calc(100% + 16px);min-height:35px;margin:0 -8px;padding:0 8px;border:0;border-radius:9px;background:none;color:inherit;text-align:left;cursor:pointer}
+.cp-item strong{flex:1;min-width:0;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-item:hover{background:var(--dk-hover)}
+.cp-item.on{background:color-mix(in srgb,var(--gold) 17%,transparent)}
+.cp-item.on strong{font-weight:600;color:var(--gold-light)}
+.cp-tag{flex:none;padding:1px 9px;border-radius:99px;font-size:12px;line-height:1.7;white-space:nowrap;background:color-mix(in srgb,var(--dk-sub) 14%,transparent);color:var(--dk-sub)}
+.cp-tag.ok{background:color-mix(in srgb,var(--dk-done) 17%,transparent);color:color-mix(in srgb,var(--dk-done) 60%,#fff)}
+.cp-tag.gold{background:color-mix(in srgb,var(--gold) 17%,transparent);color:var(--gold-light)}
+.cp-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0 4px 12px}
+.cp-head h1{margin-right:6px;font-size:21px;font-weight:600;line-height:1.35}
+.cp-head .cp-btn{margin-left:auto}
+.cp-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cp-wide{grid-column:1/-1}
+.cp-stack{display:grid;gap:12px;align-content:start}
+.cp-stack>:last-child{min-height:0}
+.cp .dk-card h2{display:flex;align-items:center;min-height:30px;margin-bottom:4px}
+.cp .dk-card h2 button{margin-left:auto}
+.cp-btn{border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);background:none;color:var(--gold-light);border-radius:9px;padding:4px 12px;font-size:13px;font-weight:500;cursor:pointer}
+.cp-btn.plain{border-color:var(--dk-line);color:inherit}
+.cp-btn.save{background:var(--gold-light);border-color:var(--gold-light);color:#17191b;font-weight:600}
+.cp-btn:hover{border-color:var(--gold-light)}
+.cp-btn:disabled{opacity:.6;cursor:default}
+.cp-act{border:0;background:none;color:var(--gold);padding:4px 6px;margin:-4px -6px;font-size:12.5px;font-weight:400;white-space:nowrap;cursor:pointer}
+.cp-act:hover{color:var(--gold-light);text-decoration:underline;text-underline-offset:3px}
+.cp-row{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:6.5px 0;line-height:1.55}
+.cp-row+.cp-row{border-top:1px solid color-mix(in srgb,var(--dk-line) 60%,transparent)}
+.cp-row>span{color:var(--dk-dim)}
+.cp-row>div{overflow-wrap:anywhere}
+.cp-row em{font-style:normal;color:var(--dk-dim)}
+.cp small{font-size:12.5px;color:var(--dk-dim)}
+.cp a{color:var(--gold-light)}
+.cp-forms{display:flex;flex-wrap:wrap;gap:6px}
+.cp-forms span{border:1px solid var(--dk-line);border-radius:8px;padding:1px 9px;font-size:13px;white-space:nowrap}
+.cp-now{display:flex;align-items:center;gap:14px}
+.cp-now b{font-size:22px;font-weight:600}
+.cp-bar{flex:1;height:8px;border-radius:99px;overflow:hidden;background:var(--dk-line)}
+.cp-bar i{display:block;height:100%;border-radius:99px;background:var(--dk-done)}
+.cp-open{display:flex;flex-wrap:wrap;gap:3px 18px;margin-top:4px}
+.cp-open span::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;vertical-align:1px;background:var(--dk-todo)}
+.cp-open span.doing::before{background:var(--dk-doing)}
+.cp .cp-note{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.cp-warn{color:color-mix(in srgb,#d87d88 60%,#fff)}
+.cp>.cp-warn,.cp .cp-head+.cp-warn{margin:0 4px 12px}
+
+.cp-dlg{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;padding:20px 24px;border:1px solid #3a4044;border-radius:18px;background:#1f2326;color:var(--text);font-size:14px}
+html[data-theme="silver"] .cp-dlg{background:#1a1a1d;border-color:#2A2A2E}
+.cp-dlg{--dk-line:#454b4f;--dk-dim:#9aa1a5}
+.cp-dlg::backdrop{background:rgba(0,0,0,.6)}
+.cp-dlg h2{margin:0 0 14px;font-size:18px;font-weight:600}
+.cp-dlg p{margin:12px 0 0;font-size:12.5px;color:#9aa1a5}
+.cp-dlg p.cp-warn{font-size:14px;color:#efb3ba}
+.cp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start}
+.cp-fields label{display:grid;gap:4px;color:#b4bac0;font-size:13px}
+.cp-fields .wide{grid-column:1/-1}
+.cp-fields :is(input,select,textarea){width:100%;min-width:0;box-sizing:border-box;min-height:42px;padding:8px 11px;border:1px solid #454b4f;border-radius:10px;background:#15181a;color:var(--text);font:inherit;font-size:16px;color-scheme:dark}
+.cp-fields textarea{resize:vertical;line-height:1.5}
+.cp-fields small{min-height:1.4em;color:#9aa1a5;font-size:12.5px}
+.cp-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.cp-foot .cp-btn{padding:9px 20px;font-size:14px}
+
+@media (max-width:1330px){.cp-grid{grid-template-columns:300px minmax(0,1fr)}.cp-row{grid-template-columns:92px minmax(0,1fr) auto}}
+@media (max-width:1179px){
+  .cp-cards,.cp-stack{gap:10px}
+  .cp .dk-card{border-radius:15px;padding:12px 15px}
+  .cp-item{min-height:44px}
+  .cp-chip{padding:7px 12px}
+  .cp-list .v2-search{height:46px;font-size:16px}
+  .cp-act{padding:9px 6px;margin:-9px -6px}
+  .cp-btn{padding:7px 14px}
+}
+@media (max-width:700px){
+  .cp-cards{grid-template-columns:minmax(0,1fr)}
+  .cp-head h1{width:100%}
+  .cp-fields{grid-template-columns:minmax(0,1fr)}
+}

@@ -2109,7 +2109,7 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
    หน้าหลักบนเดสท็อป (renderDeskOverview)
    พื้นหลังและการ์ดใช้สีของธีม (อวกาศ / ขาวเงิน / ทอง) · สีสถานะเหมือนกันทุกธีมตามชีต: เขียว = เสร็จ เหลือง = กำลังทำ แดง = ยังไม่เริ่ม
 ========================================== */
-.desk,.tk{--dk-bg:transparent;--dk-card:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));--dk-hover:rgba(255,255,255,.07);--dk-line:rgba(255,255,255,.13);
+.desk,.tk,.cp{--dk-bg:transparent;--dk-card:linear-gradient(145deg,rgba(255,255,255,.085),rgba(255,255,255,.03));--dk-hover:rgba(255,255,255,.07);--dk-line:rgba(255,255,255,.13);
   --dk-text:#f2f0e9;--dk-sub:#b4bac0;--dk-dim:#969da4;--dk-accent:var(--gold-light);
   --dk-done:#55b18d;--dk-doing:#d8ab5c;--dk-todo:#d87d88;--dk-mix:#232c4a;
   --dk-doing-fill:color-mix(in srgb,var(--dk-doing) 85%,var(--dk-mix));--dk-todo-fill:color-mix(in srgb,var(--dk-todo) 62%,var(--dk-mix))}
@@ -2118,8 +2118,8 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
   --fs-title:22px;--fs-h:15.5px;--fs:14px;--fs-s:12.5px;--fs-num:22px;--fs-hero:46px;--ring-size:140px;--row:34px;
   padding:18px 32px 22px;background:var(--dk-bg);color:var(--dk-text);
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto auto auto 1fr;gap:12px;font-size:var(--fs);font-variant-numeric:tabular-nums}
-html[data-theme="silver"] :is(.desk,.tk){--dk-mix:#1a1a1d;--dk-bg:#0E0E10;--dk-card:#1a1a1d;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7}
-html[data-theme="gold"] :is(.desk,.tk){--dk-mix:#212629;--dk-bg:#151719;--dk-card:linear-gradient(145deg,#23272a,#1e2224);--dk-hover:#2a2f32;--dk-line:#343a3d;--dk-sub:#aeb2b0;--dk-dim:#8b9194}
+html[data-theme="silver"] :is(.desk,.tk,.cp){--dk-mix:#1a1a1d;--dk-bg:#0E0E10;--dk-card:#1a1a1d;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7}
+html[data-theme="gold"] :is(.desk,.tk,.cp){--dk-mix:#212629;--dk-bg:#151719;--dk-card:linear-gradient(145deg,#23272a,#1e2224);--dk-hover:#2a2f32;--dk-line:#343a3d;--dk-sub:#aeb2b0;--dk-dim:#8b9194}
 .page-content:has(>.desk){max-width:none;padding:0}
 .desk h1,.desk h2,.desk p,.desk ul{margin:0;padding:0}
 .dk-head{grid-column:1/-1;display:flex;align-items:baseline;gap:14px}
