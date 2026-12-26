@@ -2115,7 +2115,7 @@ html[data-theme="gold"] .v2-st.on.na{background:#454b4e!important;border-color:#
   --dk-doing-fill:color-mix(in srgb,var(--dk-doing) 85%,var(--dk-mix));--dk-todo-fill:color-mix(in srgb,var(--dk-todo) 62%,var(--dk-mix))}
 .desk{
   /* มาตราส่วนตัวอักษรมีแค่นี้ และใช้น้ำหนักแค่ 400 / 500 / 600 */
-  --fs-title:22px;--fs-h:15.5px;--fs:14px;--fs-s:12.5px;--fs-num:22px;--fs-hero:46px;--ring-size:140px;--row:34px;
+  --fs-title:20px;--fs-h:14.5px;--fs:13.5px;--fs-s:12.5px;--fs-num:20px;--fs-hero:42px;--ring-size:140px;--row:34px;
   padding:18px 32px 22px;background:var(--dk-bg);color:var(--dk-text);
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto auto auto 1fr;gap:12px;font-size:var(--fs);font-variant-numeric:tabular-nums}
 html[data-theme="silver"] :is(.desk,.tk,.cp){--dk-mix:#1a1a1d;--dk-bg:#0E0E10;--dk-card:#1a1a1d;--dk-hover:#1F1F23;--dk-line:#2A2A2E;--dk-text:#F5F5F7;--dk-sub:#AEAEB2;--dk-dim:#8E8E93;--dk-accent:#F5F5F7}
@@ -2217,7 +2217,7 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
   .dk-split ul{gap:8px 12px}.dk-split li.doing small{display:none}
 }
 /* จอสูง: ขยายตัวอักษรกับแถวไปพร้อมกัน ไม่ใช่เพิ่มแต่ที่ว่าง */
-@media (min-width:1501px) and (min-height:940px){.desk{--fs-title:25px;--fs-h:17px;--fs:15.5px;--fs-s:13.5px;--fs-num:25px;--fs-hero:54px;--ring-size:168px;--row:42px;gap:14px}.dk-card{padding-top:14px;padding-bottom:14px}.dk-rows>:is(.dk-row,.dk-day){padding-top:9px;padding-bottom:9px}}
+@media (min-width:1501px) and (min-height:940px){.desk{--fs-title:21px;--fs-h:15px;--fs:14px;--fs-s:13px;--fs-num:21px;--fs-hero:46px;--ring-size:168px;--row:42px;gap:14px}.dk-card{padding-top:14px;padding-bottom:14px}.dk-rows>:is(.dk-row,.dk-day){padding-top:11px;padding-bottom:11px}}
 /* การ์ดบริษัทแคบ: ชื่อบรรทัดบน งานที่ค้างบรรทัดล่าง */
 @media (max-width:1700px){.dk-co{grid-template-columns:minmax(0,1fr)}.dk-rows>.dk-co{padding-top:5px;padding-bottom:5px}}
 @media (max-height:860px){
