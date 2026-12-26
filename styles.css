@@ -2240,6 +2240,50 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
   body{font-family:"IBM Plex Sans Thai",Inter,sans-serif}
 }
 
+/* แถบซ้ายและแถบบนบนเดสท็อป: พื้นเดียวกับหน้า ไม่มีเส้นขอบ ใช้เฉดเดียวกับการ์ดหน้าหลัก สีธีมเหลือแค่ที่ไอคอนเมนูที่เลือกและโลโก้ */
+@media (min-width:1180px){
+  :root{--sd-bg:rgba(9,13,26,.42);--sd-top:rgba(9,13,26,.42);--sd-fill:rgba(255,255,255,.085);--sd-hover:rgba(255,255,255,.05);--sd-text:#f2f0e9;--sd-sub:#b4bac0;--sd-dim:#969da4}
+  :root[data-theme="silver"]{--sd-bg:#0E0E10;--sd-top:rgba(14,14,16,.92);--sd-fill:#232327;--sd-hover:#1a1a1d;--sd-text:#F5F5F7;--sd-sub:#AEAEB2;--sd-dim:#8E8E93}
+  :root[data-theme="gold"]{--sd-bg:#151719;--sd-top:rgba(21,23,25,.92);--sd-fill:#262b2e;--sd-hover:#1e2224;--sd-sub:#aeb2b0;--sd-dim:#8b9194}
+
+  :root:root .sidebar{background:var(--sd-bg);border-right:0}
+  :root:root .topbar{background:var(--sd-top);border-bottom:0;box-shadow:none}
+
+  :root:root .brand{padding-bottom:22px}
+  :root:root .brand-mark{background:none!important;border:0!important;box-shadow:none}
+  :root:root .brand-mark svg{width:34px;height:34px}
+  :root:root .brand-copy{letter-spacing:.3px}
+  :root:root .brand-copy strong{font-size:14px;font-weight:600;color:var(--sd-text)}
+  :root:root .brand-copy span{font-size:12px;letter-spacing:.3px;color:var(--sd-dim)}
+
+  :root:root .workspace-label{font-size:12.5px;font-weight:400;letter-spacing:0;color:var(--sd-dim);padding:0 12px 6px}
+  :root:root .nav-list{gap:2px}
+  :root:root .nav-list>.workspace-label{margin-top:18px;padding-top:0}
+  :root:root .nav-item{height:42px;min-height:42px;border:0;border-radius:12px;color:var(--sd-sub)}
+  :root:root .nav-item:hover{background:var(--sd-hover);color:var(--sd-text)}
+  :root:root .nav-item.active{background:var(--sd-fill);color:var(--sd-text);font-weight:500;box-shadow:none}
+  :root:root .nav-item:not(.active) .nav-icon{color:var(--sd-dim)}
+  :root:root .nav-count{background:none;border:0;padding:0 2px;font-size:13px;font-weight:400;color:var(--sd-dim);font-variant-numeric:tabular-nums}
+
+  /* ธีม: ปุ่มกลุ่มเดียวแบบไม่มีเส้น */
+  :root:root .theme-switch{margin:20px 0 10px}
+  :root:root .theme-options{gap:2px;margin:0 2px;padding:3px;border-radius:12px;background:var(--sd-hover)}
+  :root:root .theme-opt{min-height:34px;border:0;border-radius:9px;background:none;color:var(--sd-dim)}
+  :root:root .theme-opt:hover{color:var(--sd-text)}
+  :root:root .theme-opt.on{background:var(--sd-fill);color:var(--sd-text);font-weight:500}
+
+  :root:root .profile{border-top:0}
+  :root:root .avatar{background:var(--sd-fill);color:var(--sd-sub)}
+  :root:root .profile-text strong{font-size:12.5px;font-weight:500;color:var(--sd-text)}
+  :root:root .profile-text span{color:var(--sd-dim)}
+
+  :root:root .breadcrumb,:root:root .breadcrumb b{color:var(--sd-dim)}
+  :root:root .breadcrumb strong{font-weight:500;color:var(--sd-text)}
+  :root:root .topbar-period{background:var(--sd-fill)!important;border:0!important;border-radius:12px}
+  :root:root .topbar .sync-card.connected strong{font-weight:500;letter-spacing:0;color:var(--sd-sub)}
+  :root:root .topbar .sync-card.connected i{width:8px;height:8px;background:#55b18d;box-shadow:none}
+}
+
 /* ==========================================
    หน้างานแบบตาราง (เดสท็อป): บริษัท × ประเภทงาน กดช่องเพื่อเปลี่ยนสถานะ
 ========================================== */
