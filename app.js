@@ -3855,13 +3855,10 @@ function deskBar(s) {
     DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
-/**
- * วงแหวนสัดส่วนสถานะแบบชิ้น ๆ เว้นช่องกว้างเท่ากันตลอดแนว
- * ช่วงยาวถูกแบ่งเป็นหลายชิ้นเท่า ๆ กันเพื่อความสวยงาม (จำนวนชิ้นไม่มีความหมาย ดูสัดส่วนจากความยาวรวมของสี)
- */
+/** วงแหวนสัดส่วนสถานะ: หนึ่งสีต่อหนึ่งชิ้น เว้นช่องกว้างเท่ากันตลอดแนว ถ้ามีสถานะเดียวเป็นวงเต็มไม่มีช่อง */
 function deskRing(s) {
   // soft = ความมนของมุม (วาดเป็นเส้นขอบสีเดียวกัน)
-  const outer = 84, inner = 59, gap = 6, soft = 3, piece = .19;
+  const outer = 84, inner = 59, gap = 6, soft = 3;
   const parts = DESK_LEVELS.filter(([cls]) => s[cls]);
   const point = (r, a) => `${(84 + r * Math.sin(a)).toFixed(2)} ${(84 - r * Math.cos(a)).toFixed(2)}`;
   const block = (cls, from, to) => {
@@ -3875,10 +3872,9 @@ function deskRing(s) {
   const share = cls => Math.max(s[cls] / s.required, .045);
   const sum = parts.reduce((n, [cls]) => n + share(cls), 0);
   let at = 0;
-  const blocks = (parts.length ? parts.map(([cls]) => [cls, share(cls) / sum]) : [["none", 1]]).flatMap(([cls, size]) => {
-    const count = Math.max(1, Math.round(size / piece));
-    return Array.from({ length: count }, () => block(cls, at, at += size / count));
-  });
+  const blocks = parts.length > 1
+    ? parts.map(([cls]) => block(cls, at, at += share(cls) / sum))
+    : [`<circle class="${parts[0]?.[0] || "none"} whole" cx="84" cy="84" r="${(outer + inner) / 2}" stroke-width="${outer - inner}"/>`];
   return `<svg viewBox="0 0 168 168" aria-hidden="true">${blocks.join("")}</svg>`;
 }
 
