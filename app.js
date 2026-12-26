@@ -3855,23 +3855,31 @@ function deskBar(s) {
     DESK_LEVELS.map(([cls]) => s[cls] ? `<i class="${cls}" style="flex-grow:${s[cls]}"></i>` : "").join("")}</span>`;
 }
 
-/** วงแหวนสัดส่วนสถานะ ปลายมน: วาดซ้อนกันจากช่วงหลังมาช่วงแรก ช่วงที่มีงานเดียวยังมองเห็น */
+/**
+ * วงแหวนสัดส่วนสถานะแบบชิ้น ๆ เว้นช่องกว้างเท่ากันตลอดแนว
+ * ช่วงยาวถูกแบ่งเป็นหลายชิ้นเท่า ๆ กันเพื่อความสวยงาม (จำนวนชิ้นไม่มีความหมาย ดูสัดส่วนจากความยาวรวมของสี)
+ */
 function deskRing(s) {
-  const width = 22, r = (168 - width) / 2, round = 2 * Math.PI * r;
-  const circle = (cls, dash, offset = 0) =>
-    `<circle class="${cls}" cx="84" cy="84" r="${r}" stroke-width="${width}" stroke-dasharray="${dash}" stroke-dashoffset="${-offset}"/>`;
+  // soft = ความมนของมุม (วาดเป็นเส้นขอบสีเดียวกัน)
+  const outer = 84, inner = 59, gap = 6, soft = 3, piece = .19;
   const parts = DESK_LEVELS.filter(([cls]) => s[cls]);
-  const share = cls => Math.max(s[cls] / s.required, .03);
+  const point = (r, a) => `${(84 + r * Math.sin(a)).toFixed(2)} ${(84 - r * Math.cos(a)).toFixed(2)}`;
+  const block = (cls, from, to) => {
+    const R = outer - soft / 2, r = inner + soft / 2, half = (gap + soft) / 2;
+    const [a, b] = [from * 2 * Math.PI, to * 2 * Math.PI];
+    const [A, B] = [Math.asin(half / R), Math.asin(half / r)];
+    const large = to - from > .5 ? 1 : 0;
+    return `<path class="${cls}" stroke-width="${soft}" d="M${point(R, a + A)}A${R} ${R} 0 ${large} 1 ${point(R, b - A)}L${point(r, b - B)}A${r} ${r} 0 ${large} 0 ${point(r, a + B)}Z"/>`;
+  };
+  // ช่วงที่มีงานเดียวยังต้องเห็นเป็นชิ้น จึงมีความกว้างขั้นต่ำ
+  const share = cls => Math.max(s[cls] / s.required, .045);
   const sum = parts.reduce((n, [cls]) => n + share(cls), 0);
   let at = 0;
-  const arcs = parts.map(([cls], i) => {
-    at += share(cls) / sum;
-    // ช่วงสุดท้ายเป็นวงเต็มอยู่ล่างสุด ช่วงก่อนหน้าทับอยู่ข้างบน
-    return i === parts.length - 1
-      ? circle(cls, "none")
-      : circle(cls, `${Math.max(at * round - width, .1)} ${round}`, width / 2);
+  const blocks = (parts.length ? parts.map(([cls]) => [cls, share(cls) / sum]) : [["none", 1]]).flatMap(([cls, size]) => {
+    const count = Math.max(1, Math.round(size / piece));
+    return Array.from({ length: count }, () => block(cls, at, at += size / count));
   });
-  return `<svg viewBox="0 0 168 168" aria-hidden="true">${arcs.reverse().join("") || circle("none", "none")}</svg>`;
+  return `<svg viewBox="0 0 168 168" aria-hidden="true">${blocks.join("")}</svg>`;
 }
 
 function deskDateText(date) {
@@ -4016,7 +4024,7 @@ function renderDeskOverview() {
       <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
 
       <section class="dk-card dk-summary">
-        <div class="dk-hero${all.pct === 100 ? " full" : ""}">${deskRing(all)}<b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)} งาน</span></div>
+        <div class="dk-hero${all.pct === 100 ? " full" : ""}">${deskRing(all)}<b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)}<i> งาน</i></span></div>
         <div class="dk-split">
           <ul>
             ${DESK_LEVELS.map(([cls, label]) => `<li class="${cls}"><span>${label}</span><b>${formatNumber(all[cls])}</b>${
