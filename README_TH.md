@@ -23,6 +23,7 @@
 | `index.html` | โครงหน้าแอป |
 | `app.js` | logic ทั้งหมด (auth, โหลดข้อมูล, dashboard, tasks, import) |
 | `styles.css` | หน้าตา |
+| `audit.js`, `audit-core.js`, `audit.css` | หน้า "ตรวจงบ" (หน้าจอ / กฎตรวจ / สีตามธีม) ข้อมูลเก็บในเครื่องเท่านั้น |
 | `manifest.webmanifest`, `sw.js`, `icons/` | PWA |
 | `diagnose_*.js`, `verify_*.js`, `inspect_*.js` | สคริปต์ตรวจข้อมูล (อ่านอย่างเดียว) วางรันใน Chrome DevTools > Snippets หลัง login — ไม่ใช่ส่วนของแอป |
 
