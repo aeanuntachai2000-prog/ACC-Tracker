@@ -27,8 +27,6 @@ function readGL(g,h){const H=g[h],cD=at(H,/^วันที่/),cB=at(H,/^ส�
  for(const r of g.slice(h+1)){if(!r)continue;const a=tx(r[cD]),t=day(r[cD]);
   if(CODE.test(a)&&!t&&typeof r[cD]!=='number'){if(!A.has(a))A.set(a,{no:a,name:tx(r.slice(cD+1,dr).find(x=>/[ก-๙A-Za-z]/.test(tx(x)))),open:bal>=0?num(r[bal]):0,rows:[]});cur=A.get(a);continue}
   if(t&&cur)cur.rows.push({t,book:cB>=0?tx(r[cB]):'',doc:cV>=0?tx(r[cV]):'',text:cT>=0?tx(r[cT]):'',dr:num(r[dr]),cr:num(r[cr])})}
- // ท้ายรายงาน: "รวมทั้งสิ้น 2747 รายการ 103 บัญชี เดบิต เครดิต"
- const fr=g.slice(h+1).find(r=>r&&tx(r[cD]).startsWith('รวมทั้งสิ้น'));if(fr){const n=fr.filter(x=>typeof x==='number'||/^[\d,.]+$/.test(tx(x))).map(num);if(n.length>=4)A.foot={n:n[0],acc:n[1],dr:n[n.length-2],cr:n[n.length-1]}}
  for(const a of A.values())a.close=r2(a.rows.reduce((s,e)=>s+e.dr-e.cr,a.open));return A}
 function readSum(g,h,k){const H=g[h],n=at(H,NO),nm=at(H,/^ชื่อบัญชี/);const c=k==='wp'?at(H,/งบทดลอง/):at(H,/คงเหลือ/);const A=new Map();
  for(const r of g.slice(h+1)){const a=tx(r&&r[n]);if(CODE.test(a))A.set(a,{no:a,name:tx(r[nm]),dr:num(r[c]),cr:num(r[c+1])})}return A}
@@ -51,19 +49,72 @@ const GROUPS=['สินทรัพย์','หนี้สิน','ส่ว�
 const RANK={bad:0,ask:1,miss:2,note:3,ok:4};
 const LIM=20000; // รายการวัสดุตั้งแต่เท่านี้ให้ดูว่าเป็นสินทรัพย์ไหม
 /** vat: ผล VatCore.calc 12 เดือน (sales,out,inn,ns,np) หรือ null */
-/** เรื่องที่อยู่ในสองคำถามหลัก: c = บันทึกครบไหม, r = กระทบยอดครบไหม, '' = เรื่องอื่น */
-function groupOf(by,g){if(/^ครบ 12 เดือน$|^ปรับอัตราแลกเปลี่ยน$/.test(by))return'c';if(by==='ยอดยกมาต้นปี')return g===3?'r':'';
- return/^(แยกประเภท|Statement|ตารางจ่ายล่วงหน้า|แผ่นรายละเอียด|รายงานภาษีขาย|รายงานภาษีซื้อ|แบบที่ยื่น|ทะเบียนสินทรัพย์|รายงานตรวจนับ|งบปีก่อน|ควรเป็นศูนย์)$|^ค่าเสื่อมปีนี้|^ยอดตั้งเดือน/.test(by)?'r':''}
-/** ความครบถ้วนของสมุดบัญชีทั้งเล่ม */
-function books(G){const L=[];if(!G)return L;const E=[...G.A.values()].flatMap(a=>a.rows),f=G.A.foot,dr=r2(E.reduce((s,e)=>s+e.dr,0)),cr=r2(E.reduce((s,e)=>s+e.cr,0));
- if(f){const ok=f.n===E.length&&f.dr===dr&&f.cr===cr;L.push({k:'read',s:ok?'ok':'bad',t:'อ่านแยกประเภทครบทั้งไฟล์',msg:ok?`${E.length.toLocaleString('en-US')} รายการ ยอดตรงท้ายรายงาน`:`อ่านได้ ${E.length} รายการ แต่ท้ายรายงานมี ${f.n} รายการ`})}
- const bal=new Map(),ser=new Map(),odd=[];for(const e of E)if(e.doc)bal.set(e.doc,(bal.get(e.doc)||0)+e.dr-e.cr);
- const un=[...bal].filter(([,v])=>Math.abs(v)>=.005);L.push({k:'bal',s:un.length?'bad':'ok',t:'ใบสำคัญทุกใบเดบิตเท่ากับเครดิต',msg:un.length?un.slice(0,30).map(([d,v])=>`${d} ต่าง ${fmt(r2(v))}`).join(', '):`${bal.size.toLocaleString('en-US')} ใบ`});
- for(const d of bal.keys()){const m=d.match(/^([A-Za-zก-ฮ]+)(\d{4})(\d{3,5})$/);if(m){const q=ser.get(m[1]+m[2])||{w:m[3].length,has:new Set()};q.has.add(+m[3]);ser.set(m[1]+m[2],q)}else odd.push(d)}
- const gap=[],typo=[];for(const[k,q]of[...ser].sort((a,b)=>a[0]<b[0]?-1:1)){const max=Math.max(...q.has);for(let i=1;i<=max;i++)if(!q.has.has(i)){const near=odd.find(d=>d.startsWith(k)&&+d.slice(k.length)===i);if(near)typo.push(`${near} น่าจะเป็น ${k+String(i).padStart(q.w,'0')}`);else gap.push(k+String(i).padStart(q.w,'0'))}}
- if(ser.size)L.push({k:'gap',s:gap.length?'ask':'ok',t:'เลขที่ใบสำคัญไม่ขาดช่วง',msg:gap.length?`ขาด ${gap.length} เลข ตรวจว่ายกเลิกหรือยังไม่ได้บันทึก`:`${ser.size} ชุดเลขที่ต่อเนื่อง`,list:gap});
- if(typo.length)L.push({k:'typo',s:'ask',t:'รูปแบบเลขที่ใบสำคัญ',msg:'เลขที่พิมพ์ไม่ครบหลัก',list:typo});return L}
-function check(D,stm={},vat=null,small=0,main=false){ // small: เรื่องรอพิจารณาที่ยอดไม่เกินนี้ลดเป็นข้อสังเกต // stm: {เลขที่บัญชี: ยอดตาม Statement วันสิ้นปี}
+/* ---------- คำถามก่อนปิดงบ 9 ข้อ ----------
+   o = {stm:{บัญชี:ยอด Statement}, vat:{sales,out,inn: ยอดตาม ภ.พ.30 รายเดือน (null = ไม่มี), src, credit, pay}, filed:{บัญชี:{0-11:ยอดตามแบบ}}} */
+const isWhtAcc=a=>/^2/.test(a.no)&&/หัก ณ ที่จ่าย/.test(a.name),isSso=a=>/^2/.test(a.no)&&/ประกันสังคม/.test(a.name);
+const isBank=a=>/^11/.test(a.no)&&!/ลูกหนี้|เงินสด/.test(a.name)&&/เงินฝาก|ธนาคาร|bank|\d{3}-\d-\d{4,}/i.test(a.name);
+const near=v=>Math.abs(v)<=1;
+function quest(D,o={}){
+ const{G,W,P,end}=D,gl=G?G.A:new Map(),A=[...gl.values()],stm=o.stm||{},V=o.vat||null,filed=o.filed||{};
+ const mi=t=>(t.y-end.y)*12+t.m-end.m+11,mon=[...Array(12)].map((_,i)=>MS[(end.m+i)%12]),Z=()=>Array(12).fill(0);
+ const bookOf=a=>{const w=W&&W.A.get(a.no);return w?r2(w.dr-w.cr):a.close},months=(a,f)=>{const v=Z();for(const e of a.rows){const i=mi(e.t);if(i>=0&&i<12)v[i]=r2(v[i]+f(e))}return v};
+ const byDoc=new Map();for(const a of A)for(const e of a.rows)if(e.doc)(byDoc.get(e.doc)||byDoc.set(e.doc,[]).get(e.doc)).push({...e,a});
+ const FN=V&&V.src==='report'?'รายงานภาษี':'ภ.พ.30 ที่ยื่น';
+ const Q=[],mark=[],ms=L=>L.map(i=>mon[i]).join(' '),put=(id,q,s,a,x={})=>Q.push({id,q,s,a,...x});
+ const worst=L=>['bad','ask','miss','ok'].find(x=>L.includes(x))||'none';
+ // 1 Statement
+ const banks=A.filter(a=>isBank(a)&&(bookOf(a)||a.no in stm)).map(a=>{const b=bookOf(a),v=stm[a.no],d=v==null?null:r2(b-v),s=d==null?'miss':d?'bad':'ok';mark.push([a.no,{s,by:'Statement',msg:s==='bad'?`Statement ${fmt(v)} ต่างจากกระดาษทำการ ${fmt(d)}`:'',stm:true,...(s==='miss'?{need:'Statement ธนาคาร ณ วันสิ้นปี'}:{})}]);return{no:a.no,name:a.name,book:b,st:v??null,d,s}});
+ {const n=k=>banks.filter(b=>b.s===k).length;put('bank','ยอดสุดท้ายตรง Statement ไหม',banks.length?worst(banks.map(b=>b.s)):'none',!banks.length?'ไม่พบบัญชีธนาคาร':[n('ok')&&`ตรง ${n('ok')}`,n('bad')&&`ไม่ตรง ${n('bad')}`,n('miss')&&`รอใส่ยอด ${n('miss')}`].filter(Boolean).join(' ')+` จาก ${banks.length} บัญชี`,{banks})}
+ // 2 ค่าใช้จ่ายจ่ายล่วงหน้า
+ const pre=A.filter(a=>a.no[0]==='1'&&/จ่ายล่วงหน้า/.test(a.name)&&!/ภาษี|เงินเดือน|เงินมัดจำ/.test(a.name)&&(bookOf(a)||a.rows.length)).map(a=>{const b=bookOf(a),cut=months(a,e=>e.cr),add=months(a,e=>e.dr),t=P&&P.by.has(a.no)?P.by.get(a.no):null,d=t==null?null:r2(b-t);
+  let bal=a.open;const miss=[];for(let i=0;i<12;i++){if(bal>0.005&&!cut[i])miss.push(i);bal=r2(bal+add[i]-cut[i])}
+  const s=d!=null?(d?'bad':'ok'):miss.length&&b?'ask':b?'miss':'ok',msg=d?`ควรเหลือ ${fmt(t)} ต่างจากกระดาษทำการ ${fmt(d)} ${d>0?'ยังตัดจ่ายไม่ครบ':'ตัดจ่ายเกินหรือบันทึกขาด'}`:d==null&&s==='ask'?`ไม่มีการตัดจ่ายเดือน ${ms(miss)}`:'';
+  mark.push([a.no,{s,by:'ตัดจ่ายล่วงหน้า',msg,...(d==null&&b?{need:'ตารางค่าใช้จ่ายจ่ายล่วงหน้า'}:{})}]);return{no:a.no,name:a.name,book:b,t,d,cut,add,miss,s,msg}});
+ const yearly=A.filter(a=>a.no[0]==='5').flatMap(a=>a.rows.filter(e=>e.dr>=5000&&/ประกันภัย|รายปี|(?<!\d)1 ?ปี|12 ?เดือน/.test(e.text+' '+a.name)&&!/ประกันสังคม/.test(e.text+a.name)).map(e=>({...e,no:a.no,name:a.name})));
+ put('pre','ค่าใช้จ่ายจ่ายล่วงหน้าตัดจ่ายครบไหม',pre.length?(yearly.length&&worst(pre.map(x=>x.s))==='ok'?'ask':worst(pre.map(x=>x.s))):yearly.length?'ask':'none',pre.length?pre.map(x=>x.msg||(x.s==='ok'?(x.t!=null?'ตรงตาราง':'ตัดจ่ายหมดแล้ว'):'ตัดจ่ายต่อเนื่อง แต่ยังไม่มีตารางยืนยันยอดคงเหลือ')).join(' / '):yearly.length?`ไม่มีบัญชีจ่ายล่วงหน้า แต่มีรายจ่ายที่ดูเป็นรายปี ${yearly.length} รายการ`:'ไม่มีบัญชีค่าใช้จ่ายจ่ายล่วงหน้า',{pre,sus:yearly});
+ // VAT: ไม่นับใบโอนปิดสิ้นเดือน
+ const inA=A.filter(a=>/^ภาษีซื้อ$/.test(a.name)),outA=A.filter(a=>/^ภาษีขาย$/.test(a.name)),tax=A.filter(a=>/สรรพากร/.test(a.name)&&/^[12]/.test(a.no));
+ const closing=d=>{const L=byDoc.get(d)||[],h=S=>L.some(x=>S.includes(x.a));return(h(inA.map(x=>gl.get(x.no)))||h(outA.map(x=>gl.get(x.no))))&&(h(tax)||h(inA)&&h(outA))};
+ // ยอดของเดือน = ยอดที่โอนปิด (คือยอดที่ใช้ยื่นแบบ) ถ้าบริษัทไม่ได้โอนปิดรายเดือน ใช้ยอดที่บันทึก
+ const vm=(L,sg)=>{const v=Z(),c=L.some(a=>a.rows.some(e=>closing(e.doc)));for(const a of L)months(a,e=>c?(closing(e.doc)?sg*(e.cr-e.dr):0):sg*(e.dr-e.cr)).forEach((x,i)=>v[i]=r2(v[i]+x));return v};
+ const cmp=(a,b)=>{const d=a.map((x,i)=>b&&b[i]!=null?r2(x-b[i]):null);return{a,b:b||Array(12).fill(null),d,bad:d.map((x,i)=>x!=null&&!near(x)?i:-1).filter(i=>i>=0),miss:d.map((x,i)=>x==null?i:-1).filter(i=>i>=0)}};
+ const say=(c,nm)=>c.miss.length===12?`ยังไม่มี${nm}`:[c.bad.length?`ไม่ตรงเดือน ${ms(c.bad)} รวมต่าง ${fmt(r2(c.d.reduce((s,x)=>s+(x||0),0)))}`:'ตรงทุกเดือนที่มีแบบ',c.miss.length?`ยังขาดเดือน ${ms(c.miss)}`:''].filter(Boolean).join(' ');
+ const cs=c=>c.bad.length?'bad':c.miss.length?'miss':'ok';
+ const vatQ=(id,q,L,sg,k,nm)=>{const end0=r2(L.reduce((s,a)=>s+bookOf(a),0)),c=cmp(vm(L,sg),V&&V[k]);let bal=r2(L.reduce((s,a)=>s+a.open,0));const all=Z();for(const a of L)months(a,e=>e.dr-e.cr).forEach((x,i)=>all[i]=r2(all[i]+x));const open=[];all.forEach((x,i)=>{bal=r2(bal+x);if(!near(bal))open.push(i)});
+  if(!L.length&&!(V&&V[k]&&V[k].some(x=>x)))return put(id,q,'none',`ไม่มีบัญชี${nm}`);
+  const zero=near(end0),s=!zero?'bad':cs(c),a=`${zero?'ยอดสิ้นปีเป็น 0 แล้ว':`ยังเหลือ ${fmt(Math.abs(end0))} ไม่เป็น 0`} ${say(c,'แบบ ภ.พ.30')}`;for(const x of L)mark.push([x.no,{s,by:'เป็น 0 และตรง ภ.พ.30',msg:s==='ok'||s==='miss'?'':a,...(c.miss.length?{need:'ภ.พ.30 เดือน '+ms(c.miss)}:{})}]);put(id,q,s,a,{cmp:c,la:nm+'ตามบัญชี',lb:'ตาม'+FN,open})};
+ vatQ('vin','ภาษีซื้อเป็น 0 และตรง ภ.พ.30 ไหม',inA,1,'inn','ภาษีซื้อ');vatQ('vout','ภาษีขายเป็น 0 ตรงแบบ และครบไหม',outA,-1,'out','ภาษีขาย');
+ // รายได้
+ const rev=A.filter(a=>a.no[0]==='4'&&/ขาย|บริการ|รายได้จาก/.test(a.name)&&!/ส่วนลดจ่าย/.test(a.name)),rc=cmp((()=>{const v=Z();for(const a of rev)months(a,e=>e.cr-e.dr).forEach((x,i)=>v[i]=r2(v[i]+x));return v})(),V&&V.sales);
+ {const s=!rev.length?'none':cs(rc)==='bad'?'ask':cs(rc),a=rev.length?say(rc,'แบบ ภ.พ.30'):'ไม่พบบัญชีรายได้';for(const x of rev)mark.push([x.no,{s,by:'ภ.พ.30',msg:s==='ask'?a:'',...(rc.miss.length?{need:'ภ.พ.30 เดือน '+ms(rc.miss)}:{})}]);put('rev','รายได้สอดคล้องกับ ภ.พ.30 ไหม',s,a,{cmp:rc,la:'รายได้ตามบัญชี',lb:'ยอดขายตาม'+FN})}
+ // ลูกหนี้ เจ้าหนี้ กรมสรรพากร: เทียบเครดิตหรือยอดต้องชำระตามแบบเดือนสุดท้าย และดูว่าโอนปิดครบทุกเดือน
+ {const mv=Z(),act=Z();for(const a of tax)months(a,e=>closing(e.doc)?e.dr-e.cr:0).forEach((x,i)=>mv[i]=r2(mv[i]+x));for(const a of[...inA,...outA])for(const e of a.rows){const k=mi(e.t);if(k>=0&&k<12&&!closing(e.doc))act[k]++}
+  const net=V?V.inn.map((x,i)=>x==null&&V.out[i]==null?null:r2((x||0)-(V.out[i]||0))):null,c=cmp(mv,net),b=r2(tax.reduce((s,a)=>s+bookOf(a),0)),need=V&&V.full?r2(V.credit-V.pay):null,d=need==null?null:r2(b-need),skip=act.map((n,i)=>n&&!mv[i]?i:-1).filter(i=>i>=0),s=!tax.length?'none':d!=null&&!near(d)||c.bad.length?'bad':skip.length?'ask':d==null?'miss':'ok';
+  const a=!tax.length?'ไม่มีบัญชีลูกหนี้หรือเจ้าหนี้กรมสรรพากร':[`คงเหลือ${b>=0?'ลูกหนี้':'เจ้าหนี้'} ${fmt(Math.abs(b))}`,d==null?'ยังไม่มีแบบ ภ.พ.30 ครบ 12 เดือนให้เทียบ':near(d)?'ตรงกับแบบ':`ตามแบบควรเป็น ${fmt(Math.abs(need))} ต่าง ${fmt(d)}`,c.bad.length?`ไม่ตรงแบบเดือน ${ms(c.bad)}`:'',skip.length?`ยังไม่โอนปิดเดือน ${ms(skip)}`:'โอนปิดครบทุกเดือน'].filter(Boolean).join(' ');
+  for(const x of tax)if(bookOf(x))mark.push([x.no,{s,by:'ภ.พ.30',msg:s==='bad'||s==='ask'?a:'',...(d==null?{need:'ภ.พ.30 ครบ 12 เดือน'}:{})}]);put('tax','ลูกหนี้/เจ้าหนี้กรมสรรพากรตรงแบบไหม',s,a,{tax:tax.map(x=>({no:x.no,name:x.name,open:x.open,book:bookOf(x)})),cmp:c,la:'โอนเข้าสรรพากรตามบัญชี',lb:'ภาษีสุทธิตาม'+FN})}
+ // ภ.ง.ด. และประกันสังคม: เดือนที่จ่ายอ่านจากคำอธิบาย ถ้าไม่มีถือว่าเป็นของเดือนก่อน
+ const by=end.y+543,ys=[by%100,by-1&&(by-1)%100,(by+1)%100,end.y%100,(end.y-1)%100,(end.y+1)%100];
+ const target=e=>{let m,x=/(?<![\d\/])(\d{1,2})\s*\/\s*(\d{4}|\d{2})(?![\d\/])/g;while(m=x.exec(e.text)){const mo=+m[1],y=+m[2];if(mo>=1&&mo<=12&&(y>2000||ys.includes(y))){const Y=y>2400?y-543:y>2000?y:y>=by%100-1&&y<=by%100+1?y+2500-543:y+2000;return mi({y:Y,m:mo})}}
+  m=e.text.match(/เดือน\s*(\d{1,2})(?!\d)/);if(m&&+m[1]>=1&&+m[1]<=12){const y=+m[1]>e.t.m?e.t.y-1:e.t.y;return mi({y,m:+m[1]})}return mi(e.t)-1};
+ const wa=A.filter(a=>(isWhtAcc(a)||isSso(a))&&(a.rows.length||a.open)).map(a=>{const w=months(a,e=>e.cr),p=Z();let before=0;for(const e of a.rows)if(e.dr){const i=target(e);if(i<0)before=r2(before+e.dr);else if(i<12)p[i]=r2(p[i]+e.dr)}
+  const f=[...Array(12)].map((_,i)=>filed[a.no]&&filed[a.no][i]!=null?filed[a.no][i]:null),d=w.map((x,i)=>r2(x-p[i])),due=d[11],old=r2(-bookOf(a)-due),bad=d.map((x,i)=>i<11&&!near(x)?i:-1).filter(i=>i>=0),fc=cmp(w,f),fm=fc.miss.filter(i=>w[i]);fc.miss=fm;
+  const s=fc.bad.length||!near(old)?'bad':fm.length?'miss':'ok',msg=[near(old)?`ชำระครบถึงเดือน ${mon[10]}${due?` เหลือเดือน ${mon[11]} ${fmt(due)}`:''}`:`${old>0?'ค้างชำระ':'ชำระเกิน'} ${fmt(Math.abs(old))}${bad.length?' ดูเดือน '+ms(bad):''}`,fc.bad.length?`ไม่ตรงแบบเดือน ${ms(fc.bad)}`:fm.length?'':'ตรงแบบทุกเดือน'].filter(Boolean).join(' ');
+  const t=isSso(a)?'สปส.1-10':((a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)||[])[1]?'ภ.ง.ด.'+a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)[1]:a.name);mark.push([a.no,{s,by:'การชำระและแบบ',msg:s==='bad'?msg:'',...(fm.length?{need:t+' เดือน '+ms(fm)}:{})}]);return{no:a.no,name:a.name,t,w,p,f,d,bad,s,msg,old,due,before,open:-a.open}});
+ {const un=wa.filter(x=>!near(x.old)),nf=wa.filter(x=>x.s==='miss'||x.f.every(v=>v==null));put('wht','ภ.ง.ด. ตรงแบบ และชำระครบไหม',wa.length?worst(wa.map(x=>x.s)):'none',!wa.length?'ไม่พบบัญชีภาษีหัก ณ ที่จ่าย':[un.length?un.map(x=>`${x.t} ${x.old>0?'ค้าง':'เกิน'} ${fmt(Math.abs(x.old))}`).join(' / '):'ชำระครบทุกแบบ',wa.some(x=>x.f.some((v,i)=>v!=null&&!near(r2(x.w[i]-v))))?'มีเดือนที่ไม่ตรงแบบ':'',nf.length?'ยังไม่ได้ใส่ยอดตามแบบ':''].filter(Boolean).join(' '),{wa})}
+ // รายจ่ายที่ควรหัก ณ ที่จ่าย: จ่ายเงินแล้วแต่ในใบสำคัญไม่มีบัญชีภาษีหัก
+ const RT=[[/ค่าเช่า/,5],[/ขนส่ง/,1],[/โฆษณา/,2],[/ค่าบริการ|ค่าจ้าง|จ้างทำ|ซ่อม|ตรวจสอบบัญชี|ทำบัญชี|ที่ปรึกษา|ติดตั้ง|ออกแบบ|ค่าแรง|ค่าเเรง|นายหน้า/,3]],skip=/เงินเดือน|โบนัส|ประกันสังคม|ทดแทน|ภาษี|อากร|ธรรมเนียม|ไปรษณีย์|ไฟฟ้า|ประปา|โทรศัพท์|ค่าเสื่อม|ดอกเบี้ย|อัตราแลกเปลี่ยน|ต้องห้าม|เบี้ยปรับ|รับรอง|วัสดุ|วัตถุดิบ|บรรจุภัณฑ์|^ซื้อ|สวัสดิการ|นำเข้า|ส่งออก/;
+ const sus=[];for(const a of A)if(a.no[0]==='5'&&!skip.test(a.name))for(const e of a.rows){if(e.dr<1000||!e.doc)continue;const r=RT.find(([x])=>x.test(a.name))||RT.find(([x])=>x.test(e.text));if(!r)continue;const L=byDoc.get(e.doc);if(!L.some(x=>/^11/.test(x.a.no)&&!/ลูกหนี้/.test(x.a.name)&&x.cr)||L.some(x=>isWhtAcc(x.a)))continue;
+  if(/ศุลกากร/.test(e.text))continue;const f=/พาร์ทไทม์|part ?time|รายวัน/i.test(e.text)?'1 หรือ 3':/บริษัท|บจก|บจ\.|หจก|ห้าง|จำกัด/.test(e.text)?'53':/คุณ|นาย|นาง|น\.ส\./.test(e.text)?'3':'3 หรือ 53';sus.push({...e,no:a.no,name:a.name,rate:r[1],tax:r2(e.dr*r[1]/100),f})}
+ sus.sort((x,y)=>y.dr-x.dr);for(const no of new Set(sus.map(x=>x.no))){const L=sus.filter(x=>x.no===no);mark.push([no,{s:'ask',by:'หัก ณ ที่จ่าย',msg:`อาจต้องยื่น ภ.ง.ด. ${L.length} รายการ รวม ${fmt(r2(L.reduce((s,e)=>s+e.dr,0)))}`,rows:L}])}
+ put('sus','มีค่าใช้จ่ายที่ควรยื่น ภ.ง.ด. แต่ไม่ได้หักไหม',!A.length?'miss':sus.length?'ask':'ok',sus.length?`พบ ${sus.length} รายการ รวม ${fmt(r2(sus.reduce((s,e)=>s+e.dr,0)))} ให้ดูว่าต้องหักหรือไม่`:'ไม่พบรายการที่น่าจะลืมหัก',{sus});
+ // ค่าใช้จ่ายที่ต้องมีเป็นงวด: ตามชื่อบัญชี ที่มีรายการตั้งแต่ 2 เดือนขึ้นไป
+ const reg=/ค่าเช่า|^เงินเดือน|ประกันสังคม|ค่าไฟ|ประปา|โทรศัพท์|อินเทอร์เน็ต|อินเตอร์เน็ต|ส่วนกลาง|(บริการ|ทำ)(ทาง)?บัญชี|ค่าเสื่อมราคา|รักษาความปลอดภัย|ดอกเบี้ยจ่าย|ลีสซิ่ง/;
+ const per=A.filter(a=>a.no[0]==='5'&&a.rows.length).map(a=>({a,v:months(a,e=>e.dr-e.cr),n:months(a,e=>1)})).filter(({a,n})=>reg.test(a.name)&&n.filter(Boolean).length>=2).map(({a,v,n})=>{const miss=n.map((x,i)=>x?-1:i).filter(i=>i>=0),s=miss.length?(miss.includes(11)?'bad':'ask'):'ok';mark.push([a.no,{s,by:'ครบ 12 เดือน',msg:miss.length?`ไม่มีรายการเดือน ${ms(miss)}`:'',m:v}]);return{no:a.no,name:a.name,v,miss,s}});
+ {const g=per.filter(x=>x.miss.length);put('per','ค่าใช้จ่ายเป็นงวดต่อเนื่องไหม ขาดเดือนไหน',per.length?worst(per.map(x=>x.s)):'none',!per.length?'ไม่พบค่าใช้จ่ายประจำ':g.length?`ขาด ${g.length} จาก ${per.length} บัญชี: ${g.map(x=>`${x.name} (${ms(x.miss)})`).join(', ')}`:`ครบ 12 เดือนทั้ง ${per.length} บัญชี`,{per})}
+ const order=['bank','pre','vin','vout','rev','tax','wht','sus','per'];Q.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+ return{Q,mark,mon}}
+/** q: ผลจาก quest() ถ้าส่งมา ผลตรวจรายบัญชีจะมาจาก 9 คำถามเท่านั้น */
+function check(D,stm={},vat=null,small=0,q=null){ // small: เรื่องรอพิจารณาที่ยอดไม่เกินนี้ลดเป็นข้อสังเกต // stm: {เลขที่บัญชี: ยอดตาม Statement วันสิ้นปี}
  const{G,W,subs,end,P}=D,gl=G?G.A:new Map(),wp=W?W.A:new Map();
  const mi=t=>(t.y-end.y)*12+t.m-end.m+11,mon=[...Array(12)].map((_,i)=>MS[(end.m+i)%12]);
  const byDoc=new Map();for(const a of gl.values())for(const e of a.rows)if(e.doc)(byDoc.get(e.doc)||byDoc.set(e.doc,[]).get(e.doc)).push({...e,a});
@@ -144,15 +195,14 @@ function check(D,stm={},vat=null,small=0,main=false){ // small: เรื่อ�
    if(!/ค่าเสื่อม/.test(name)&&(g===5||g===1&&/ภาษีซื้อ|เครื่อง|อุปกรณ์/.test(name))){const K=new Map();for(const e of R)if(e.dr>=500&&e.text.length>5){const k=e.dr+'|'+e.text.replace(/\s/g,'');(K.get(k)||K.set(k,[]).get(k)).push(e)}
     const q=[];for(const L of K.values()){if(L.length>3)continue;const s=L.filter((e,i)=>L.some((f,j)=>i!==j&&f.doc!==e.doc&&Math.abs(Date.UTC(f.t.y,f.t.m-1,f.t.d)-Date.UTC(e.t.y,e.t.m-1,e.t.d))<=20*864e5));q.push(...s)}
     if(q.length)add('ask','รายการซ้ำ',`ยอดและคำอธิบายเหมือนกัน ${q.length} รายการ คนละใบสำคัญ`,{rows:q,amt:q.reduce((s,e)=>s+e.dr,0)/2})}
-   if(main){const k=F.filter(f=>groupOf(f.by,g));F.splice(0,F.length,...k)}
-   if(!w&&!F.some(f=>!['ok','note'].includes(f.s)||f.cmp))continue;
+   if(q){const k=F.filter(f=>f.by==='แยกประเภท');F.splice(0,F.length,...k,...q.mark.filter(x=>x[0]===no&&x[1].s!=='none').map(x=>x[1]))}
+   if(!w&&!F.some(f=>!['ok','note'].includes(f.s)||f.cmp||q&&f.by!=='แยกประเภท'))continue;
   }else if(!w)continue;
-  for(const f of F)f.grp=groupOf(f.by,g);
   F.sort((x,y)=>RANK[x.s]-RANK[y.s]);
   const only=F.length&&F.every(f=>f.by==='แยกประเภท');
   out.push({no,name,g,dr:book>0?book:0,cr:book<0?-book:0,ev:a?a.close:null,book,F,s:F.length?F[0].s:'',amt:Math.max(0,...F.filter(f=>f.s==='bad'||f.s==='ask').map(f=>Math.abs(f.amt??f.est??(f.s==='bad'?book:0)))),light:only&&F[0].s==='ok',inW:!!w})}
  const sg=n=>r2(out.filter(x=>n.includes(x.g)).reduce((s,x)=>s+x.book,0)),profit=r2(-sg([4,5])),equity=r2(-sg([3])+profit);
  const warn=[];if(P){if(P.end&&P.end.k!==end.k)warn.push(`ตารางจ่ายล่วงหน้าเป็นงวด ${thD(P.end)} ไม่ตรงกับกระดาษทำการ`);if(P.bad)warn.push(`ตารางจ่ายล่วงหน้ามี ${P.bad} รายการที่ข้อมูลไม่ครบ`);const un=[...P.by].filter(([k,v])=>v&&!wp.has(k)&&!gl.has(k));if(un.length)warn.push('ตารางจ่ายล่วงหน้ามีเลขที่บัญชีที่ไม่พบในกระดาษทำการ: '+un.map(x=>x[0]).join(', '))}
- return{rows:out,warn,books:books(G),mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
-root.Audit={load,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
+ return{rows:out,warn,mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
+root.Audit={quest,load,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
 })(typeof window!=='undefined'?window:globalThis);
