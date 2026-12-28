@@ -27,6 +27,8 @@ function readGL(g,h){const H=g[h],cD=at(H,/^วันที่/),cB=at(H,/^ส�
  for(const r of g.slice(h+1)){if(!r)continue;const a=tx(r[cD]),t=day(r[cD]);
   if(CODE.test(a)&&!t&&typeof r[cD]!=='number'){if(!A.has(a))A.set(a,{no:a,name:tx(r.slice(cD+1,dr).find(x=>/[ก-๙A-Za-z]/.test(tx(x)))),open:bal>=0?num(r[bal]):0,rows:[]});cur=A.get(a);continue}
   if(t&&cur)cur.rows.push({t,book:cB>=0?tx(r[cB]):'',doc:cV>=0?tx(r[cV]):'',text:cT>=0?tx(r[cT]):'',dr:num(r[dr]),cr:num(r[cr])})}
+ // ท้ายรายงาน: "รวมทั้งสิ้น 2747 รายการ 103 บัญชี เดบิต เครดิต"
+ const fr=g.slice(h+1).find(r=>r&&tx(r[cD]).startsWith('รวมทั้งสิ้น'));if(fr){const n=fr.filter(x=>typeof x==='number'||/^[\d,.]+$/.test(tx(x))).map(num);if(n.length>=4)A.foot={n:n[0],acc:n[1],dr:n[n.length-2],cr:n[n.length-1]}}
  for(const a of A.values())a.close=r2(a.rows.reduce((s,e)=>s+e.dr-e.cr,a.open));return A}
 function readSum(g,h,k){const H=g[h],n=at(H,NO),nm=at(H,/^ชื่อบัญชี/);const c=k==='wp'?at(H,/งบทดลอง/):at(H,/คงเหลือ/);const A=new Map();
  for(const r of g.slice(h+1)){const a=tx(r&&r[n]);if(CODE.test(a))A.set(a,{no:a,name:tx(r[nm]),dr:num(r[c]),cr:num(r[c+1])})}return A}
@@ -49,7 +51,19 @@ const GROUPS=['สินทรัพย์','หนี้สิน','ส่ว�
 const RANK={bad:0,ask:1,miss:2,note:3,ok:4};
 const LIM=20000; // รายการวัสดุตั้งแต่เท่านี้ให้ดูว่าเป็นสินทรัพย์ไหม
 /** vat: ผล VatCore.calc 12 เดือน (sales,out,inn,ns,np) หรือ null */
-function check(D,stm={},vat=null,small=0){ // small: เรื่องรอพิจารณาที่ยอดไม่เกินนี้ลดเป็นข้อสังเกต // stm: {เลขที่บัญชี: ยอดตาม Statement วันสิ้นปี}
+/** เรื่องที่อยู่ในสองคำถามหลัก: c = บันทึกครบไหม, r = กระทบยอดครบไหม, '' = เรื่องอื่น */
+function groupOf(by,g){if(/^ครบ 12 เดือน$|^ปรับอัตราแลกเปลี่ยน$/.test(by))return'c';if(by==='ยอดยกมาต้นปี')return g===3?'r':'';
+ return/^(แยกประเภท|Statement|ตารางจ่ายล่วงหน้า|แผ่นรายละเอียด|รายงานภาษีขาย|รายงานภาษีซื้อ|แบบที่ยื่น|ทะเบียนสินทรัพย์|รายงานตรวจนับ|งบปีก่อน|ควรเป็นศูนย์)$|^ค่าเสื่อมปีนี้|^ยอดตั้งเดือน/.test(by)?'r':''}
+/** ความครบถ้วนของสมุดบัญชีทั้งเล่ม */
+function books(G){const L=[];if(!G)return L;const E=[...G.A.values()].flatMap(a=>a.rows),f=G.A.foot,dr=r2(E.reduce((s,e)=>s+e.dr,0)),cr=r2(E.reduce((s,e)=>s+e.cr,0));
+ if(f){const ok=f.n===E.length&&f.dr===dr&&f.cr===cr;L.push({k:'read',s:ok?'ok':'bad',t:'อ่านแยกประเภทครบทั้งไฟล์',msg:ok?`${E.length.toLocaleString('en-US')} รายการ ยอดตรงท้ายรายงาน`:`อ่านได้ ${E.length} รายการ แต่ท้ายรายงานมี ${f.n} รายการ`})}
+ const bal=new Map(),ser=new Map(),odd=[];for(const e of E)if(e.doc)bal.set(e.doc,(bal.get(e.doc)||0)+e.dr-e.cr);
+ const un=[...bal].filter(([,v])=>Math.abs(v)>=.005);L.push({k:'bal',s:un.length?'bad':'ok',t:'ใบสำคัญทุกใบเดบิตเท่ากับเครดิต',msg:un.length?un.slice(0,30).map(([d,v])=>`${d} ต่าง ${fmt(r2(v))}`).join(', '):`${bal.size.toLocaleString('en-US')} ใบ`});
+ for(const d of bal.keys()){const m=d.match(/^([A-Za-zก-ฮ]+)(\d{4})(\d{3,5})$/);if(m){const q=ser.get(m[1]+m[2])||{w:m[3].length,has:new Set()};q.has.add(+m[3]);ser.set(m[1]+m[2],q)}else odd.push(d)}
+ const gap=[],typo=[];for(const[k,q]of[...ser].sort((a,b)=>a[0]<b[0]?-1:1)){const max=Math.max(...q.has);for(let i=1;i<=max;i++)if(!q.has.has(i)){const near=odd.find(d=>d.startsWith(k)&&+d.slice(k.length)===i);if(near)typo.push(`${near} น่าจะเป็น ${k+String(i).padStart(q.w,'0')}`);else gap.push(k+String(i).padStart(q.w,'0'))}}
+ if(ser.size)L.push({k:'gap',s:gap.length?'ask':'ok',t:'เลขที่ใบสำคัญไม่ขาดช่วง',msg:gap.length?`ขาด ${gap.length} เลข ตรวจว่ายกเลิกหรือยังไม่ได้บันทึก`:`${ser.size} ชุดเลขที่ต่อเนื่อง`,list:gap});
+ if(typo.length)L.push({k:'typo',s:'ask',t:'รูปแบบเลขที่ใบสำคัญ',msg:'เลขที่พิมพ์ไม่ครบหลัก',list:typo});return L}
+function check(D,stm={},vat=null,small=0,main=false){ // small: เรื่องรอพิจารณาที่ยอดไม่เกินนี้ลดเป็นข้อสังเกต // stm: {เลขที่บัญชี: ยอดตาม Statement วันสิ้นปี}
  const{G,W,subs,end,P}=D,gl=G?G.A:new Map(),wp=W?W.A:new Map();
  const mi=t=>(t.y-end.y)*12+t.m-end.m+11,mon=[...Array(12)].map((_,i)=>MS[(end.m+i)%12]);
  const byDoc=new Map();for(const a of gl.values())for(const e of a.rows)if(e.doc)(byDoc.get(e.doc)||byDoc.set(e.doc,[]).get(e.doc)).push({...e,a});
@@ -130,13 +144,15 @@ function check(D,stm={},vat=null,small=0){ // small: เรื่องรอพ
    if(!/ค่าเสื่อม/.test(name)&&(g===5||g===1&&/ภาษีซื้อ|เครื่อง|อุปกรณ์/.test(name))){const K=new Map();for(const e of R)if(e.dr>=500&&e.text.length>5){const k=e.dr+'|'+e.text.replace(/\s/g,'');(K.get(k)||K.set(k,[]).get(k)).push(e)}
     const q=[];for(const L of K.values()){if(L.length>3)continue;const s=L.filter((e,i)=>L.some((f,j)=>i!==j&&f.doc!==e.doc&&Math.abs(Date.UTC(f.t.y,f.t.m-1,f.t.d)-Date.UTC(e.t.y,e.t.m-1,e.t.d))<=20*864e5));q.push(...s)}
     if(q.length)add('ask','รายการซ้ำ',`ยอดและคำอธิบายเหมือนกัน ${q.length} รายการ คนละใบสำคัญ`,{rows:q,amt:q.reduce((s,e)=>s+e.dr,0)/2})}
+   if(main){const k=F.filter(f=>groupOf(f.by,g));F.splice(0,F.length,...k)}
    if(!w&&!F.some(f=>!['ok','note'].includes(f.s)||f.cmp))continue;
   }else if(!w)continue;
+  for(const f of F)f.grp=groupOf(f.by,g);
   F.sort((x,y)=>RANK[x.s]-RANK[y.s]);
   const only=F.length&&F.every(f=>f.by==='แยกประเภท');
   out.push({no,name,g,dr:book>0?book:0,cr:book<0?-book:0,ev:a?a.close:null,book,F,s:F.length?F[0].s:'',amt:Math.max(0,...F.filter(f=>f.s==='bad'||f.s==='ask').map(f=>Math.abs(f.amt??f.est??(f.s==='bad'?book:0)))),light:only&&F[0].s==='ok',inW:!!w})}
  const sg=n=>r2(out.filter(x=>n.includes(x.g)).reduce((s,x)=>s+x.book,0)),profit=r2(-sg([4,5])),equity=r2(-sg([3])+profit);
  const warn=[];if(P){if(P.end&&P.end.k!==end.k)warn.push(`ตารางจ่ายล่วงหน้าเป็นงวด ${thD(P.end)} ไม่ตรงกับกระดาษทำการ`);if(P.bad)warn.push(`ตารางจ่ายล่วงหน้ามี ${P.bad} รายการที่ข้อมูลไม่ครบ`);const un=[...P.by].filter(([k,v])=>v&&!wp.has(k)&&!gl.has(k));if(un.length)warn.push('ตารางจ่ายล่วงหน้ามีเลขที่บัญชีที่ไม่พบในกระดาษทำการ: '+un.map(x=>x[0]).join(', '))}
- return{rows:out,warn,mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
+ return{rows:out,warn,books:books(G),mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
 root.Audit={load,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
 })(typeof window!=='undefined'?window:globalThis);
