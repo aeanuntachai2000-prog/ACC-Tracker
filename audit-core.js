@@ -80,10 +80,10 @@ function quest(D,o={}){
  const cmp=(a,b)=>{const d=a.map((x,i)=>b&&b[i]!=null?r2(x-b[i]):null);return{a,b:b||Array(12).fill(null),d,bad:d.map((x,i)=>x!=null&&!near(x)?i:-1).filter(i=>i>=0),miss:d.map((x,i)=>x==null?i:-1).filter(i=>i>=0)}};
  const say=(c,nm)=>c.miss.length===12?`ยังไม่มี${nm}`:[c.bad.length?`ไม่ตรงเดือน ${ms(c.bad)} รวมต่าง ${fmt(r2(c.d.reduce((s,x)=>s+(x||0),0)))}`:'ตรงทุกเดือนที่มีแบบ',c.miss.length?`ยังขาดเดือน ${ms(c.miss)}`:''].filter(Boolean).join(' ');
  const cs=c=>c.bad.length?'bad':c.miss.length?'miss':'ok';
- const vatQ=(id,q,L,sg,k,nm)=>{const end0=r2(L.reduce((s,a)=>s+bookOf(a),0)),c=cmp(vm(L,sg),V&&V[k]);let bal=r2(L.reduce((s,a)=>s+a.open,0));const all=Z();for(const a of L)months(a,e=>e.dr-e.cr).forEach((x,i)=>all[i]=r2(all[i]+x));const open=[];all.forEach((x,i)=>{bal=r2(bal+x);if(!near(bal))open.push(i)});
-  if(!L.length&&!(V&&V[k]&&V[k].some(x=>x)))return put(id,q,'none',`ไม่มีบัญชี${nm}`);
-  const zero=near(end0),s=!zero?'bad':cs(c),a=`${zero?'ยอดสิ้นปีเป็น 0 แล้ว':`ยังเหลือ ${fmt(Math.abs(end0))} ไม่เป็น 0`} ${say(c,'แบบ ภ.พ.30')}`;for(const x of L)mark.push([x.no,{s,by:'เป็น 0 และตรง ภ.พ.30',msg:s==='ok'||s==='miss'?'':a,...(c.miss.length?{need:'ภ.พ.30 เดือน '+ms(c.miss)}:{})}]);put(id,q,s,a,{cmp:c,la:nm+'ตามบัญชี',lb:'ตาม'+FN,open})};
- vatQ('vin','ภาษีซื้อเป็น 0 และตรง ภ.พ.30 ไหม',inA,1,'inn','ภาษีซื้อ');vatQ('vout','ภาษีขายเป็น 0 ตรงแบบ และครบไหม',outA,-1,'out','ภาษีขาย');
+ // ภาษีซื้อ/ภาษีขาย: ดูแค่ว่าสิ้นงวดปิดเป็น 0 แล้วหรือยัง ไม่ใช้ ภ.พ.30
+ const vatQ=(id,nm,L)=>{const T=L.map(a=>{const b=bookOf(a),s=Math.abs(b)<.005?'ok':'bad';mark.push([a.no,{s,by:'ปิดเป็น 0',msg:s==='bad'?`สิ้นงวดยังเหลือ ${fmt(b)} ยังปิดไม่เป็น 0`:''}]);return{no:a.no,name:a.name,open:a.open,dr:r2(a.rows.reduce((x,e)=>x+e.dr,0)),cr:r2(a.rows.reduce((x,e)=>x+e.cr,0)),book:b,s}}),L0=T.filter(x=>x.s==='bad');
+  put(id,`${nm}ปิดเป็น 0 แล้วหรือยัง`,!T.length?'none':L0.length?'bad':'ok',!T.length?`ไม่มีบัญชี${nm}`:L0.length?`ยังปิดไม่ครบ เหลือ ${L0.map(x=>fmt(x.book)).join(' / ')}`:'ปิดครบแล้ว ยอดสิ้นงวดเป็น 0',{zero:T})};
+ vatQ('vin','ภาษีซื้อ',inA);vatQ('vout','ภาษีขาย',outA);
  // รายได้
  const rev=A.filter(a=>a.no[0]==='4'&&/ขาย|บริการ|รายได้จาก/.test(a.name)&&!/ส่วนลดจ่าย/.test(a.name)),rc=cmp((()=>{const v=Z();for(const a of rev)months(a,e=>e.cr-e.dr).forEach((x,i)=>v[i]=r2(v[i]+x));return v})(),V&&V.sales);
  {const s=!rev.length?'none':cs(rc)==='bad'?'ask':cs(rc),a=rev.length?say(rc,'แบบ ภ.พ.30'):'ไม่พบบัญชีรายได้';for(const x of rev)mark.push([x.no,{s,by:'ภ.พ.30',msg:s==='ask'?a:'',...(rc.miss.length?{need:'ภ.พ.30 เดือน '+ms(rc.miss)}:{})}]);put('rev','รายได้สอดคล้องกับ ภ.พ.30 ไหม',s,a,{cmp:rc,la:'รายได้ตามบัญชี',lb:'ยอดขายตาม'+FN})}
