@@ -171,6 +171,15 @@ function periodCard(id) {
   </section>`;
 }
 
+/** ผลตรวจงบล่าสุดของเครื่องนี้ (จำนวนอย่างเดียว) */
+function auditCard(id) {
+  const b = window.AccAudit?.brief(id);
+  return `<section class="dk-card">
+    <h2>ปิดงบการเงิน<button type="button" class="cp-btn" data-audit="${e(String(id))}">เปิดตรวจงบ</button></h2>
+    ${b ? row("รอบบัญชี", e(b.label)) + row("ต้องแก้ไข", `${b.bad} บัญชี`) + row("รอพิจารณา", `${b.ask} บัญชี`) + row("ขาดเอกสาร", `${b.miss} บัญชี`) : `<p class="cp-quiet">ยังไม่มีผลตรวจในเครื่องนี้</p>`}
+  </section>`;
+}
+
 function detail(id) {
   const c = byId(id);
   if (!c) return `<p class="v2-empty">เลือกบริษัทเพื่อดูข้อมูล</p>`;
@@ -205,6 +214,7 @@ function detail(id) {
         ${row("ปิดรอบบัญชี", `${lastDay} ${THAI_MONTHS[fye - 1]}`)}
         ${["ภ.ง.ด.50", "ภ.ง.ด.51"].map(t => { const due = nextFiling(id, t); return due ? row(t + " ถัดไป", due) : ""; }).join("")}
       </section>
+      ${auditCard(id)}
       <div class="cp-stack">
         <section class="dk-card">
           <h2>ผู้ติดต่อ</h2>
@@ -251,6 +261,7 @@ function onClick(ev) {
   else if (b.dataset.copy !== undefined) copy(b.dataset.copy);
   else if (b.dataset.tasks !== undefined) v2OpenCompany(b.dataset.tasks);
   else if (b.dataset.edit !== undefined) edit(selected, b.dataset.edit);
+  else if (b.dataset.audit !== undefined) { setActive("audit"); AccAudit.render(b.dataset.audit); }
   else if (b.dataset.back !== undefined) { detailOnly = false; v2Back(); }
 }
 

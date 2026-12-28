@@ -32,7 +32,8 @@ const pageMeta = {
   import: ["ซิงก์", "ข้อมูลซิงก์กับ Google Sheet อัตโนมัติ", "⇄"],
   calendar: ["กำหนดส่ง", "กำหนดส่งแบบภาษีของงวดนี้", "▦"],
   platform: ["แพลตฟอร์ม", "ภาษีขายและภาษีซื้อจากแพลตฟอร์ม", "▤"],
-  vat: ["ภาษีมูลค่าเพิ่ม", "กระทบยอด ภ.พ.30 ทั้งปี", "▥"]
+  vat: ["ภาษีมูลค่าเพิ่ม", "กระทบยอด ภ.พ.30 ทั้งปี", "▥"],
+  audit: ["ตรวจงบ", "ตรวจกระดาษทำการก่อนปิดงบ", "▤"]
 };
 
 const pageContent = document.getElementById("pageContent");
@@ -2572,6 +2573,11 @@ function renderModule(page) {
 
   if (page === "vat" && window.AccVat) {
     AccVat.render();
+    return;
+  }
+
+  if (page === "audit" && window.AccAudit) {
+    AccAudit.render();
     return;
   }
 
