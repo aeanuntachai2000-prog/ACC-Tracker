@@ -176,7 +176,7 @@ function auditCard(id) {
   const b = window.AccAudit?.brief(id);
   return `<section class="dk-card">
     <h2>ปิดงบการเงิน<button type="button" class="cp-btn" data-audit="${e(String(id))}">เปิดตรวจงบ</button></h2>
-    ${b ? row("รอบบัญชี", e(b.label)) + row("ต้องแก้ไข", `${b.bad} บัญชี`) + row("รอพิจารณา", `${b.ask} บัญชี`) + row("ขาดเอกสาร", `${b.miss} บัญชี`) : `<p class="cp-quiet">ยังไม่มีผลตรวจในเครื่องนี้</p>`}
+    ${b ? row("รอบบัญชี", e(b.label)) + row("ไม่ตรง", `${b.bad} บัญชี`) + row("ต้องตรวจเพิ่ม", `${b.ask} บัญชี`) + row("รอเอกสาร", `${b.miss} บัญชี`) : `<p class="cp-quiet">ยังไม่มีผลตรวจในเครื่องนี้</p>`}
   </section>`;
 }
 
