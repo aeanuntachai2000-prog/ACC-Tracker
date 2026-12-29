@@ -6,7 +6,7 @@
    เปลี่ยน CACHE_VERSION ทุกครั้งที่อัปเดตไฟล์ เพื่อล้าง cache เก่า
    ========================================================= */
 
-const CACHE_VERSION = "acc-tracker-v63";
+const CACHE_VERSION = "acc-tracker-v64";
 
 const APP_SHELL = [
   "./",
@@ -25,6 +25,7 @@ const APP_SHELL = [
   "./vat.js",
   "./vat.css",
   "./audit-core.js",
+  "./audit-report.js",
   "./audit.js",
   "./audit.css",
   "./company.js",
