@@ -60,6 +60,32 @@ function load(sheets){const gl=[],sum=[];let P=null,F=null;const S=new Map();let
  const G=gl[0]||null;if(G){const last=[...G.A.values()].flatMap(a=>a.rows).reduce((m,e)=>e.t.k>m.k?e.t:m,{k:0});if(!end&&last.k)end={...last,d:new Date(Date.UTC(last.y,last.m,0)).getUTCDate()}}
  return{title,end,G,subs:gl.slice(1),W:sum[0]||null,P,F,S}}
 
+/* ---------- แบบภาษี PDF จากเว็บสรรพากร ----------
+   pages = [[{s,x,y,w}]] พิกัดแบบตั้งตรง มุมซ้ายบนเป็น 0  คืนค่า {type:'30'|'3'|'53',y,m,tax,co,add,draft,...} หรือ {err} */
+const MF=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+function form(raw){const all=raw.flat(),WM=/ใช้สำหรับตรวจสอบความถูกต้อง/,pages=raw.map(q=>q.filter(x=>!WM.test(x.s))),p=pages[0]||[];if(all.length<10)return{err:'เป็นภาพสแกน ดึงตัวหนังสือไม่ได้'};
+ const T=x=>String(x.s).trim(),TICK=/^[ü✓✔\uF0FC]$/,AMT=/^-?\d{1,3}(,\d{3})*\.\d\d$/,sq=t=>t.replace(/\s+/g,'');
+ const lines=q=>{const L=[];for(const i of[...q].sort((a,b)=>a.y-b.y)){const l=L.find(l=>Math.abs(l.y-i.y)<=3.5);l?l.i.push(i):L.push({y:i.y,i:[i]})}for(const l of L){l.i.sort((a,b)=>a.x-b.x);l.t=sq(l.i.map(T).join(''))}return L},L=lines(p);
+ const type=p.some(x=>sq(T(x))==='ภ.พ.30')&&all.some(x=>/แบบแสดงรายการภาษีมูลค่าเพิ่ม/.test(x.s))?'30':(p.map(x=>sq(T(x)).match(/^ภ\.ง\.ด\.(3|53)$/)).find(Boolean)||[])[1];
+ if(!type)return{err:/ภ\.ง\.ด\.|สปส/.test(all.map(T).join(' '))?'ยังไม่รองรับแบบนี้ อ่านได้เฉพาะ ภ.ง.ด.3 ภ.ง.ด.53 และ ภ.พ.30':'ไม่ใช่แบบภาษีที่รู้จัก'};
+ const tick=p.filter(x=>TICK.test(T(x))),mo=[];for(const x of p){const k=MF.findIndex(n=>T(x).endsWith(n));if(k>=0&&tick.some(c=>Math.abs(c.y-x.y)<7&&c.x<x.x+2&&c.x>x.x-32))mo.push(k+1)}
+ const yr=p.map(x=>T(x).match(/^(25\d\d)$/)).filter(Boolean).map(m=>+m[1]);
+ if(mo.length!==1||new Set(yr).size!==1)return{err:'อ่านเดือนหรือปีในแบบไม่ได้',type};
+ const o={type,m:mo[0],y:yr[0]-543,draft:all.some(x=>WM.test(x.s)),add:0};
+ for(const l of L){const d=l.i.filter(x=>/^\d$/.test(T(x)));if(d.length>=13&&!o.tax)o.tax=d.slice(0,13).map(T).join('')}
+ o.co=(p.map(T).find(t=>/^(บริษัท|ห้างหุ้นส่วน|หจก)/.test(t)&&t.length>8)||'');
+ {const l=L.find(l=>/ยื่นปกติ/.test(l.t)),f=l&&l.i.find(x=>/^ยื่น/.test(T(x)));if(f){const c=tick.filter(c=>Math.abs(c.y-f.y)<7&&Math.abs(c.x-f.x)<150);if(c.length&&c.every(c=>c.x>f.x)){const n=l.i.map(T).filter(t=>/^\d{1,2}$/.test(t)).pop();o.add=+n||1}}}
+ if(type==='30'){const v={};for(const g of p){const k=T(g);if(!/^([1-9]|1[0-6])$/.test(k)||g.x<400||g.w>14)continue;const a=p.filter(x=>AMT.test(T(x))&&Math.abs(x.y-g.y)<5&&x.x<g.x).sort((a,b)=>b.x-a.x)[0];if(a)v[k]=num(T(a))}
+  const g=k=>v[k]||0;o.v=v;if(!Object.keys(v).length)o.zero=true;const e=[];if(!near(r2(g(1)-g(2)-g(3)-g(4))))e.push('ยอดขาย');if(!near(r2(g(5)-g(7)-g(8)+g(9))))e.push('ภาษีสุทธิ');if(!near(r2(g(8)-g(9)-g(10)-g(11)+g(12))))e.push('ยอดต้องชำระ');if(e.length)o.warn='ตัวเลขในแบบบวกลบไม่ลงตัว: '+e.join(' ');return o}
+ const am=re=>{const l=L.find(l=>re.test(l.t)),a=l&&l.i.filter(x=>AMT.test(T(x))).pop();return a?num(T(a)):0};
+ o.base=am(/^1\.รวมยอดเงินได้/);o.taxAmt=am(/^2\.รวมยอดภาษี/);o.sur=am(/^3\.เงินเพิ่ม/);o.total=am(/^4\.รวม/);o.pay=[];
+ for(const q of pages.slice(1)){const R=lines(q),D=R.filter(l=>l.i.some(x=>/^\d{1,2}\/\d{1,2}\/25\d\d$/.test(T(x))));
+  D.forEach((l,k)=>{const d=l.i.find(x=>/^\d{1,2}\/\d{1,2}\/25\d\d$/.test(T(x))),nu=l.i.filter(x=>x.x>d.x+d.w),m2=[];for(let i=0;i<nu.length;i++){const t=T(nu[i]);if(/^\d{1,3}(,\d{3})*$/.test(t)&&nu[i+1]&&/^\d\d$/.test(T(nu[i+1]))&&nu[i+1].x-nu[i].x<45){m2.push(num(t)+num(T(nu[i+1]))/100);i++}}
+   const nx=D[k+1]?D[k+1].y:l.y+50,nl=R.filter(z=>z.y>l.y+6&&z.y<Math.min(nx,l.y+22)).find(z=>z.t.startsWith('ชื่อ')||z.i.some(x=>x.x>50&&x.x<70&&/[ก-๙A-Za-z]{3}/.test(T(x)))),name=nl?nl.i.filter(x=>x.x<d.x&&!/^(ชื่อ|ชื่อสกุล|ที่อยู่|[.\s]+)$/.test(T(x))).map(T).join(' '):'';
+   const rate=nu.map(T).find(t=>/^\d{1,2}\.\d\d$/.test(t)),kind=nu.filter(x=>/[ก-๙]{3}/.test(x.s)).map(T).join(' ');if(m2.length>=2)o.pay.push({t:day(T(d)),name:name.trim(),kind,rate:num(rate),base:r2(m2[0]),tax:r2(m2[1])})})}
+ const sb=r2(o.pay.reduce((s,x)=>s+x.base,0)),st=r2(o.pay.reduce((s,x)=>s+x.tax,0));o.full=o.pay.length>0&&near(sb-o.base)&&near(st-o.taxAmt);
+ if(!near(r2(o.taxAmt+o.sur-o.total)))o.warn='ยอดรวมในแบบบวกไม่ลงตัว';else if(o.pay.length&&!o.full)o.warn=`ใบแนบรวม ${fmt(st)} ไม่เท่าหน้าแบบ ${fmt(o.taxAmt)}`;return o}
+
 /* ---------- กฎตรวจ ---------- */
 const GROUPS=['สินทรัพย์','หนี้สิน','ส่วนของผู้ถือหุ้น','รายได้','ค่าใช้จ่าย'];
 const RANK={bad:0,ask:1,miss:2,note:3,ok:4};
@@ -75,7 +101,7 @@ function quest(D,o={}){
  const mi=t=>(t.y-end.y)*12+t.m-end.m+11,mon=[...Array(12)].map((_,i)=>MS[(end.m+i)%12]),Z=()=>Array(12).fill(0);
  const bookOf=a=>{const w=W&&W.A.get(a.no);return w?r2(w.dr-w.cr):a.close},months=(a,f)=>{const v=Z();for(const e of a.rows){const i=mi(e.t);if(i>=0&&i<12)v[i]=r2(v[i]+f(e))}return v};
  const byDoc=new Map();for(const a of A)for(const e of a.rows)if(e.doc)(byDoc.get(e.doc)||byDoc.set(e.doc,[]).get(e.doc)).push({...e,a});
- const FN=V&&V.src==='report'?'รายงานภาษี':'ภ.พ.30 ที่ยื่น';
+ const FN=V&&V.src==='report'?'รายงานภาษี':'แบบ ภ.พ.30';
  const Q=[],mark=[],ms=L=>L.map(i=>mon[i]).join(' '),put=(id,q,s,a,x={})=>Q.push({id,q,s,a,...x});
  const worst=L=>['bad','ask','miss','ok'].find(x=>L.includes(x))||'none';
  // 1 Statement
@@ -122,8 +148,15 @@ function quest(D,o={}){
  const who=e=>{const t=(byDoc.get(e.doc)||[e]).map(x=>x.text).find(x=>/บริษัท|บจก|หจก|บจ\./.test(x));return t?t.replace(/^คชจ\.อื่น ๆ\s*/,''):e.text};
  const wa=A.filter(a=>(isWhtAcc(a)||isSso(a))&&(a.rows.length||a.open)).map(a=>{const w=months(a,e=>e.cr),p=Z();let before=0;for(const e of a.rows)if(e.dr){const i=target(e);if(i<0)before=r2(before+e.dr);else if(i<12)p[i]=r2(p[i]+e.dr)}
   const f=[...Array(12)].map((_,i)=>filed[a.no]&&filed[a.no][i]!=null?filed[a.no][i]:null),d=w.map((x,i)=>r2(x-p[i])),due=d[11];let ol=r2(-a.open-before);for(let i=0;i<11&&ol>1;i++)if(d[i]<-1){const x=Math.min(ol,-d[i]);p[i]=r2(p[i]-x);d[i]=r2(d[i]+x);ol=r2(ol-x);before=r2(before+x)}const old=r2(-bookOf(a)-due),bad=d.map((x,i)=>i<11&&!near(x)?i:-1).filter(i=>i>=0),fc=cmp(w,f),fm=fc.miss.filter(i=>w[i]);fc.miss=fm;
-  const s=fc.bad.length||!near(old)?'bad':fm.length?'miss':'ok',msg=[near(old)?`ชำระครบถึงเดือน ${mon[10]}${due?` เหลือเดือน ${mon[11]} ${fmt(due)}`:''}`:`${old>0?'ค้างชำระ':'ชำระเกิน'} ${fmt(Math.abs(old))}${bad.length?' ดูเดือน '+ms(bad):''}`,fc.bad.length?`ไม่ตรงแบบเดือน ${ms(fc.bad)}`:fm.length?'':'ตรงแบบทุกเดือน'].filter(Boolean).join(' ');
-  const t=isSso(a)?'สปส.1-10':((a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)||[])[1]?'ภ.ง.ด.'+a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)[1]:a.name);mark.push([a.no,{s,by:'การชำระและแบบ',msg:s==='bad'?msg:'',...(fm.length?{need:t+' เดือน '+ms(fm)}:{})}]);return{no:a.no,name:a.name,t,w,p,f,d,bad,s,msg,old,due,before,open:-a.open,src:near(old)?[]:source(a,d).map(x=>({...x,hit:x.hit.map(h=>h.map(e=>({...e,who:who(e)})))}))}});
+  let s=fc.bad.length||!near(old)?'bad':fm.length?'miss':'ok',msg=[near(old)?`ชำระครบถึงเดือน ${mon[10]}${due?` เหลือเดือน ${mon[11]} ${fmt(due)}`:''}`:`${old>0?'ค้างชำระ':'ชำระเกิน'} ${fmt(Math.abs(old))}${bad.length?' ดูเดือน '+ms(bad):''}`,fc.bad.length?`ไม่ตรงแบบเดือน ${ms(fc.bad)}`:fm.length?'':'ตรงแบบทุกเดือน'].filter(Boolean).join(' ');
+  const cmpP=[];for(const m in(o.pays||{})[a.no]||{}){const i=+m,P=o.pays[a.no][m].map(x=>({...x})),Lg=a.rows.filter(e=>e.cr&&mi(e.t)===i).map(e=>({...e,who:who(e)})),cut=t=>t.replace(/บริษัท|จำกัด|บจก|หจก|นางสาว|น\.ส\.|นาย|นาง|[\s.,()\-\/]/g,''),same=(e,p)=>{const k=cut(p.name).slice(0,5);return k.length>=4&&(byDoc.get(e.doc)||[e]).some(x=>cut(x.text).includes(k))};
+   const drop=(p,E)=>{P.splice(P.indexOf(p),1);for(const e of E)Lg.splice(Lg.indexOf(e),1)};
+   for(const nm of[true,false])for(const p of[...P]){const e=Lg.find(e=>Math.abs(e.cr-p.tax)<.02&&(!nm||same(e,p)));if(e)drop(p,[e])}
+   for(const p of[...P]){const E=Lg.filter(e=>same(e,p));if(E.length>1&&Math.abs(E.reduce((s,e)=>s+e.cr,0)-p.tax)<.02)drop(p,E)}
+   for(const e of[...Lg]){const K=P.filter(p=>same(e,p));if(K.length>1&&Math.abs(K.reduce((s,p)=>s+p.tax,0)-e.cr)<.02){K.forEach(p=>P.splice(P.indexOf(p),1));Lg.splice(Lg.indexOf(e),1)}}
+   if(P.length||Lg.length)cmpP.push({i,P,L:Lg})}
+  {const q=cmpP.map(c=>c.i).filter(i=>!fc.bad.includes(i));if(q.length){msg+=` ยอดรวมตรงแต่รายคนไม่ตรงเดือน ${ms(q)}`;if(s!=='bad')s='ask'}}
+  const t=isSso(a)?'สปส.1-10':((a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)||[])[1]?'ภ.ง.ด.'+a.name.match(/ภ\.?ง\.?ด\.?\s*(\d+)/)[1]:a.name);mark.push([a.no,{s,by:'การชำระและแบบ',msg:s==='bad'||s==='ask'?msg:'',...(fm.length?{need:t+' เดือน '+ms(fm)}:{})}]);return{no:a.no,name:a.name,t,w,p,f,d,bad,s,msg,cmpP,old,due,before,open:-a.open,src:near(old)?[]:source(a,d).map(x=>({...x,hit:x.hit.map(h=>h.map(e=>({...e,who:who(e)})))}))}});
  {const un=wa.filter(x=>!near(x.old)),nf=wa.filter(x=>x.s==='miss'||x.f.every(v=>v==null));put('wht','ภ.ง.ด. ตรงแบบ และชำระครบไหม',wa.length?worst(wa.map(x=>x.s)):'none',!wa.length?'ไม่พบบัญชีภาษีหัก ณ ที่จ่าย':[un.length?un.map(x=>`${x.t} ${x.old>0?'ค้าง':'เกิน'} ${fmt(Math.abs(x.old))}`).join(' / '):'ชำระครบทุกแบบ',wa.some(x=>x.f.some((v,i)=>v!=null&&!near(r2(x.w[i]-v))))?'มีเดือนที่ไม่ตรงแบบ':'',nf.length?'ยังไม่ได้ใส่ยอดตามแบบ':''].filter(Boolean).join(' '),{wa})}
  // รายจ่ายที่ควรหัก ณ ที่จ่าย: จ่ายเงินแล้วแต่ในใบสำคัญไม่มีบัญชีภาษีหัก
  const RT=[[/ค่าเช่า/,5],[/ขนส่ง/,1],[/โฆษณา/,2],[/ค่าบริการ|ค่าจ้าง|จ้างทำ|ซ่อม|ตรวจสอบบัญชี|ทำบัญชี|ที่ปรึกษา|ติดตั้ง|ออกแบบ|ค่าแรง|ค่าเเรง|นายหน้า|สกรีน|พ่นสี|ลับคม/,3]],skip=/เงินเดือน|โบนัส|ประกันสังคม|ทดแทน|ภาษี|อากร|ธรรมเนียม|ไปรษณีย์|ไฟฟ้า|ประปา|โทรศัพท์|ค่าเสื่อม|ดอกเบี้ย|อัตราแลกเปลี่ยน|ต้องห้าม|เบี้ยปรับ|รับรอง|วัสดุ|วัตถุดิบ|บรรจุภัณฑ์|^ซื้อ|สวัสดิการ|นำเข้า|ส่งออก/;
@@ -294,5 +327,5 @@ function check(D,stm={},vat=null,small=0,q=null){ // small: เรื่อง�
  const sg=n=>r2(out.filter(x=>n.includes(x.g)).reduce((s,x)=>s+x.book,0)),profit=r2(-sg([4,5])),equity=r2(-sg([3])+profit);
  const warn=[];if(D.S)for(const x of D.S.values()){const b=t=>t.replace(/บริษัท|จำกัด|[\s().,\-]/g,'');if(x.title&&D.title&&b(x.title)!==b(D.title))warn.push(`แยกประเภท ${x.name} เป็นของ ${x.title} ไม่ตรงกับกระดาษทำการ`);if(!gl.has(x.no))warn.push(`ไม่พบบัญชี ${x.no} ${x.name} ในแยกประเภทรวม`)}if(D.F){const F=D.F,b=t=>t.replace(/บริษัท|ห้างหุ้นส่วน(จำกัด)?|จำกัด|\(มหาชน\)|[\s().,\-]/g,'');if(!F.A.length)warn.push('อ่านรายการในทะเบียนทรัพย์สินไม่ได้');if(F.end&&F.end.k!==end.k)warn.push(`ทะเบียนทรัพย์สินเป็นงวด ${thD(F.end)} ไม่ตรงกับกระดาษทำการ`);if(F.title&&D.title&&b(F.title)!==b(D.title))warn.push(`ทะเบียนทรัพย์สินเป็นของ ${F.title} ไม่ตรงกับกระดาษทำการ`)}if(P){if(P.end&&P.end.k!==end.k)warn.push(`ตารางจ่ายล่วงหน้าเป็นงวด ${thD(P.end)} ไม่ตรงกับกระดาษทำการ`);if(P.bad)warn.push(`ตารางจ่ายล่วงหน้ามี ${P.bad} รายการที่ข้อมูลไม่ครบ`);const un=[...P.by].filter(([k,v])=>v&&!wp.has(k)&&!gl.has(k));if(un.length)warn.push('ตารางจ่ายล่วงหน้ามีเลขที่บัญชีที่ไม่พบในกระดาษทำการ: '+un.map(x=>x[0]).join(', '))}
  return{rows:out,warn,mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
-root.Audit={quest,load,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
+root.Audit={quest,load,form,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
 })(typeof window!=='undefined'?window:globalThis);
