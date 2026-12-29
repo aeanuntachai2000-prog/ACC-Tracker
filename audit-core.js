@@ -19,6 +19,7 @@ const at=(r,re)=>r.findIndex(c=>re.test(tx(c)));
 const DR=/^เดบิ[ตท]/,CR=/^เครดิต/,NO=/^(เลขที่|รหัส)บัญชี$/;
 function kind(g){for(let i=0;i<Math.min(g.length,20);i++){const r=g[i]||[],j=r.map(tx).join('|');
   if(at(r,/บัญชี\s*จ่ายล่วงหน้า/)>=0&&at(r,/คงเหลือสิ้นปี/)>=0)return['pp',i];
+  if(at(r,/^ทรัพย์สิน$/)>=0&&at(r,/ราคาซื้อ|ราคาทุน/)>=0&&at(r,/ค่าเสื่อมราคาสะสม/)>=0)return['fa',i];
   if(at(r,DR)>=0&&at(r,CR)>=0&&/วันที่/.test(j)&&/ใบสำคัญ|เลขที่เอกสาร/.test(j))return['gl',i];
   if(at(r,NO)>=0&&/งบทดลอง/.test(j)&&/กำไรขาดทุน|งบดุล|ฐานะการเงิน/.test(j))return['wp',i];
   if(at(r,NO)>=0&&/ยอดยกมา/.test(j)&&/คงเหลือ/.test(j))return['tb',i]}return[null,0]}
@@ -34,15 +35,21 @@ function readSum(g,h,k){const H=g[h],n=at(H,NO),nm=at(H,/^ชื่อบัญ�
 function readPP(g,h){const H=g[h],a=at(H,/บัญชี\s*จ่ายล่วงหน้า/),b=at(H,/คงเหลือสิ้นปี/),t=at(H,/^รายการ$/),k=at(H,/^ตรวจข้อมูล/),by=new Map();let bad=0;
  for(const r of g.slice(h+1)){if(!r||tx(r[t])==='รวม')break;if(!tx(r[t])&&!tx(r[a]))continue;if(k>=0&&tx(r[k])!=='ถูกต้อง'){bad++;continue}const no=tx(r[a]);by.set(no,r2((by.get(no)||0)+num(r[b])))}
  let end=null;for(const r of g.slice(0,h)){const i=at(r||[],/^วันสิ้นงวด/);if(i>=0)end=r.slice(i+1).map(day).find(Boolean)||null}return{by,bad,end}}
+/** ทะเบียนทรัพย์สินจาก Express: หัวตาราง 2 แถว แยกเป็นช่วงตามเลขที่บัญชีทรัพย์สิน */
+function readFA(g,h){const H=g[h],c0=at(H,/^ทรัพย์สิน$/),cD=at(H,/^วันที่$/),cP=at(H,/ราคาซื้อ|ราคาทุน/),cR=at(H,/^อัตรา/),cB=at(H,/ค่าเสื่อมราคาสะสม/),cS=at(H,/วันที่เริ่ม/),cM=at(H,/^วิธี/),cX=at(H,/ราคาซาก/),A=[];let cur=null;
+ for(const r of g.slice(h+1)){if(!r)continue;const a=tx(r[c0]);if(CODE.test(a)&&r[cP]==null&&/[ก-๙A-Za-z]/.test(tx(r[c0+1]))){const o=r.slice(cB).map(tx).filter(x=>CODE.test(x));A.push(cur={no:a,name:tx(r[c0+1]),cno:o[0]||'',items:[]});continue}
+  const t=day(r[cS>=0?cS:cD])||day(r[cD]);if(!cur||!t||!num(r[cP])||!/\d/.test(a))continue;cur.items.push({id:a,name:tx(r[c0+1]),t,cost:num(r[cP]),rate:num(r[cR]),open:num(r[cB]),dep:num(r[cB+1]),salv:cX>=0?num(r[cX]):0,line:cM<0||r[cM]==null||tx(r[cM])==='1'})}
+ let end=null;for(const r of g.slice(0,h))for(const c of r||[]){const m=tx(c).match(/สิ้นสุดวันที่\s*(\d{1,2})\s*([ก-๙.]+)\s*(\d{4})/),k=m?MS.indexOf(m[2]):-1;if(k>=0){const y=+m[3]>2400?+m[3]-543:+m[3];end={y,m:k+1,d:+m[1],k:y*10000+(k+1)*100+ +m[1]}}}
+ const co=g.slice(0,h).map(r=>(r||[]).map(tx).join(' ')).find(x=>/บริษัท|ห้างหุ้นส่วน/.test(x))||'';return{A:A.filter(x=>x.items.length),end,title:((co.match(/(บริษัท|ห้างหุ้นส่วน).+?(จำกัด(\s*\(มหาชน\))?|นิติบุคคล|$)/)||[''])[0]).trim()}}
 /** sheets: [{name, rows}] จากทุกไฟล์ */
-function load(sheets){const gl=[],sum=[];let P=null;let title='',end=null;
- for(const s of sheets){const[k,h]=kind(s.rows);if(!k)continue;if(k==='pp'){P=readPP(s.rows,h);continue}const top=s.rows.slice(0,h).map(r=>(r||[]).map(tx).join(' ')).join('\n');
+function load(sheets){const gl=[],sum=[];let P=null,F=null;let title='',end=null;
+ for(const s of sheets){const[k,h]=kind(s.rows);if(!k)continue;if(k==='pp'){P=readPP(s.rows,h);continue}if(k==='fa'){F=readFA(s.rows,h);continue}const top=s.rows.slice(0,h).map(r=>(r||[]).map(tx).join(' ')).join('\n');
   const co=top.match(/((บริษัท|ห้างหุ้นส่วน).+?(จำกัด(\s*\(มหาชน\))?|นิติบุคคล|$))/m);if(co&&!title)title=co[1].trim();
   if(k==='wp'){const d=top.match(/ณ วันที่\s*(\d{1,2}\/\d{1,2}\/\d{2,4})/);if(d)end=day(d[1])}
   if(k==='gl'){const A=readGL(s.rows,h);if(A.size)gl.push({name:s.name,A})}else{const A=readSum(s.rows,h,k);if(A.size)sum.push({name:s.name,k,A})}}
  gl.sort((a,b)=>b.A.size-a.A.size);sum.sort((a,b)=>(a.k==='wp'?0:1)-(b.k==='wp'?0:1));
  const G=gl[0]||null;if(G){const last=[...G.A.values()].flatMap(a=>a.rows).reduce((m,e)=>e.t.k>m.k?e.t:m,{k:0});if(!end&&last.k)end={...last,d:new Date(Date.UTC(last.y,last.m,0)).getUTCDate()}}
- return{title,end,G,subs:gl.slice(1),W:sum[0]||null,P}}
+ return{title,end,G,subs:gl.slice(1),W:sum[0]||null,P,F}}
 
 /* ---------- กฎตรวจ ---------- */
 const GROUPS=['สินทรัพย์','หนี้สิน','ส่วนของผู้ถือหุ้น','รายได้','ค่าใช้จ่าย'];
@@ -55,7 +62,7 @@ const isWhtAcc=a=>/^2/.test(a.no)&&/หัก ณ ที่จ่าย/.test(a.
 const isBank=a=>/^11/.test(a.no)&&!/ลูกหนี้|เงินสด/.test(a.name)&&/เงินฝาก|ธนาคาร|bank|\d{3}-\d-\d{4,}/i.test(a.name);
 const near=v=>Math.abs(v)<=1;
 function quest(D,o={}){
- const{G,W,P,end}=D,gl=G?G.A:new Map(),A=[...gl.values()],stm=o.stm||{},V=o.vat||null,filed=o.filed||{};
+ const{G,W,P,F,end}=D,gl=G?G.A:new Map(),A=[...gl.values()],stm=o.stm||{},V=o.vat||null,filed=o.filed||{};
  const mi=t=>(t.y-end.y)*12+t.m-end.m+11,mon=[...Array(12)].map((_,i)=>MS[(end.m+i)%12]),Z=()=>Array(12).fill(0);
  const bookOf=a=>{const w=W&&W.A.get(a.no);return w?r2(w.dr-w.cr):a.close},months=(a,f)=>{const v=Z();for(const e of a.rows){const i=mi(e.t);if(i>=0&&i<12)v[i]=r2(v[i]+f(e))}return v};
  const byDoc=new Map();for(const a of A)for(const e of a.rows)if(e.doc)(byDoc.get(e.doc)||byDoc.set(e.doc,[]).get(e.doc)).push({...e,a});
@@ -141,7 +148,23 @@ function quest(D,o={}){
    const first=a.rows.filter(e=>e.dr).sort((x,y)=>x.t.k-y.t.k)[0];if(a.close<=0&&!got)continue;const full=r2(a.close+c.close)<=1;dep.push({no:a.no,cno:c.no,name:a.name,open:a.open,cost:a.close,got,base:r2(base),rate:base>0?got/base*100:null,early,first:a.open?null:first&&first.t,full,adds:a.rows.map(e=>({t:e.t,text:e.text,dr:e.dr-e.cr,doc:e.doc,name:a.name}))})}
   const rs=dep.filter(x=>!x.early.length&&x.rate).map(x=>Math.round(x.rate)),mode=[...rs].sort((a,b)=>rs.filter(x=>x===b).length-rs.filter(x=>x===a).length)[0],ok2=rs.filter(x=>x===mode).length>=2;
   for(const x of dep){x.exp=r2(x.base*(ok2?mode:20)/100);x.er=ok2?mode:20;x.msg=x.early.length?`ตัดค่าเสื่อมเดือน ${ms(x.early)} ก่อนมีทรัพย์สิน${x.first?` (ซื้อชิ้นแรก ${thD(x.first)})`:''} ที่อัตรา ${x.er}% ควรเป็นราว ${fmt(x.exp)} บันทึกไว้ ${fmt(x.got)}`:!x.got&&x.cost>0&&!x.full?'ไม่มีการตัดค่าเสื่อมในรอบนี้':x.rate>34?`คิดได้ ${x.rate.toFixed(1)}% ต่อปี สูงผิดปกติ`:ok2&&!x.full&&Math.abs(x.rate-mode)>2?`คิดได้ ${x.rate.toFixed(1)}% ต่อปี หมวดอื่นส่วนใหญ่ ${mode}% ดูทะเบียนทรัพย์สิน`:'';x.s=x.msg?'ask':'ok';mark.push([x.cno,{s:x.s,by:'คำนวณค่าเสื่อม',msg:x.msg}])}
-  const g=dep.filter(x=>x.msg);put('dep','ค่าเสื่อมสอดคล้องกับวันที่ซื้อไหม',!dep.length?'none':g.length?'ask':'ok',!dep.length?'ไม่มีทรัพย์สินที่คิดค่าเสื่อม':g.length?`ให้ดู ${g.length} จาก ${dep.length} หมวด: ${g.map(x=>x.name).join(', ')}`:`สอดคล้องทั้ง ${dep.length} หมวด`,{dep})}
+  // มีทะเบียน: เทียบราคาทุน ค่าเสื่อมสะสม ค่าเสื่อมงวดนี้ แล้วคิดค่าเสื่อมใหม่ทีละชิ้น (เส้นตรง นับวันแรก ปีละ 365 วัน)
+  const useF=F&&F.A.length&&(!F.end||F.end.k===end.k),s0=e0-364;
+  if(useF){for(const f of F.A){let x=dep.find(d=>d.no===f.no);if(!x){dep.push(x={no:f.no,cno:f.cno,name:f.name,open:0,cost:0,got:0,base:0,rate:null,early:[],adds:[]})}
+    const T=k=>r2(f.items.reduce((s,i)=>s+i[k],0)),c=gl.get(x.cno),cum=c?-bookOf(c):0,items=f.items.map(i=>{let t=i.t,yr=false;if(!i.open&&i.dep>0&&N(i.t)<s0){const u={...i.t,y:i.t.y+43};if(N(u)>=s0&&N(u)<=e0){t=u;yr=true}}
+     const base=i.cost-i.salv,days=e0-Math.max(N(t),s0)+1,exp=!i.line?null:days<=0?0:r2(Math.min(base*i.rate/100*Math.min(days,365)/365,Math.max(0,base-i.open))),d=exp==null?0:r2(i.dep-exp);
+     return{...i,real:t,yr,exp,d,late:!yr&&!i.open&&i.dep>0&&N(i.t)<s0}}),bad=items.filter(i=>i.yr||i.late||Math.abs(i.d)>1);
+    const df={cost:r2(bookOf(gl.get(x.no)||{no:x.no,close:0})-T('cost')),dep:r2(x.got-T('dep')),cum:r2(cum-T('open')-T('dep'))},yr=items.filter(i=>i.yr),oth=bad.filter(i=>!i.yr),m=[];
+    if(yr.length)m.push(`ปีที่เริ่มใช้ผิด ${yr.length} ชิ้น (${yr[0].t.y+543} น่าจะเป็น ${yr[0].real.y+543}) ค่าเสื่อมเกินไป ${fmt(r2(yr.reduce((s,i)=>s+i.d,0)))}`);
+    if(oth.length)m.push(`ค่าเสื่อมที่คำนวณใหม่ไม่ตรง ${oth.length} ชิ้น ต่าง ${fmt(r2(oth.reduce((s,i)=>s+i.d,0)))}`);
+    const cr=(gl.get(x.no)||{rows:[]}).rows.find(e=>e.cr&&near(r2(e.cr+df.cost)));
+    if(!near(df.cost))m.push(`ราคาทุนในบัญชี${df.cost<0?'น้อย':'มาก'}กว่าทะเบียน ${fmt(Math.abs(df.cost))}${cr?` ตรงกับรายการลด ${thD(cr.t)} ที่ทะเบียนยังไม่ได้ปรับ`:''}`);
+    if(!near(df.dep))m.push(`ค่าเสื่อมในบัญชี${df.dep<0?'น้อย':'มาก'}กว่าทะเบียน ${fmt(Math.abs(df.dep))}`);if(near(df.dep)&&!near(df.cum))m.push(`ค่าเสื่อมสะสมต่างจากทะเบียน ${fmt(df.cum)}`);
+    Object.assign(x,{reg:{cost:T('cost'),dep:T('dep'),cum:r2(T('open')+T('dep')),n:items.length,rates:[...new Set(f.items.map(i=>i.rate))].sort((a,b)=>a-b)},df,bad,msg:m.join(' / '),s:!near(df.cost)||!near(df.dep)||!near(df.cum)?'bad':bad.length?'ask':'ok'})}
+   for(const x of dep)if(!x.reg){x.msg='ไม่มีหมวดนี้ในทะเบียน';x.s='ask'}
+   for(const x of dep){const k=mark.findIndex(m=>m[0]===x.cno&&m[1].by==='คำนวณค่าเสื่อม');if(k>=0)mark.splice(k,1);if(x.cno)mark.push([x.cno,{s:x.s,by:'ทะเบียนทรัพย์สิน',msg:x.msg}]);mark.push([x.no,{s:x.reg&&!near(x.df.cost)?'bad':x.reg?'ok':'ask',by:'ทะเบียนทรัพย์สิน',msg:x.reg&&near(x.df.cost)?'':x.msg}])}}
+  const wf=F&&!useF?' ทะเบียนที่วางเป็นคนละงวด จึงไม่ได้ใช้':'';
+  const g=dep.filter(x=>x.msg);if(useF)put('dep','ทรัพย์สินและค่าเสื่อมตรงทะเบียนไหม',worst(dep.map(x=>x.s)),g.length?`ให้ดู ${g.length} จาก ${dep.length} หมวด: ${g.map(x=>x.name).join(', ')}`:`ตรงทั้ง ${dep.length} หมวด`,{dep,fa:true});else put('dep','ค่าเสื่อมสอดคล้องกับวันที่ซื้อไหม',!dep.length?'none':g.length?'ask':'ok',!dep.length?'ไม่มีทรัพย์สินที่คิดค่าเสื่อม':g.length?`ให้ดู ${g.length} จาก ${dep.length} หมวด: ${g.map(x=>x.name).join(', ')}`:`สอดคล้องทั้ง ${dep.length} หมวด ยังไม่ได้เทียบทะเบียน`+wf,{dep})}
  // ยอดที่ต้องมีหลักฐาน: ยอดยกมาไม่ขยับ ลูกหนี้ไม่มีรับชำระ รายการปรับก้อนใหญ่วันสิ้นงวด
  {const odd=[],cash=a=>/^11/.test(a.no)&&(isBank(a)||/เงินสด/.test(a.name)),sales=-A.filter(a=>a.no[0]==='4').reduce((s,a)=>s+a.close,0);
   for(const a of A){const li=a.no[0]==='2';if(!(li&&/ค้างจ่าย|เจ้าหนี้|รับล่วงหน้า|ทดรอง/.test(a.name)||/^1/.test(a.no)&&/ลูกหนี้|ทดรอง|ค้างรับ/.test(a.name))||isWhtAcc(a)||/สรรพากร|กู้/.test(a.name))continue;const o=li?-a.open:a.open,cut=a.rows.reduce((s,e)=>s+(li?e.dr:e.cr),0),left=r2(o-cut);if(left>=100)odd.push({k:'old',no:a.no,name:a.name,amt:left,msg:`ยอดยกมา ${fmt(o)} ยังไม่เคลียร์ ${fmt(left)} ทั้งรอบบัญชี`})}
@@ -241,7 +264,7 @@ function check(D,stm={},vat=null,small=0,q=null){ // small: เรื่อง�
   const only=F.length&&F.every(f=>f.by==='แยกประเภท');
   out.push({no,name,g,dr:book>0?book:0,cr:book<0?-book:0,ev:a?a.close:null,book,F,s:F.length?F[0].s:'',amt:Math.max(0,...F.filter(f=>f.s==='bad'||f.s==='ask').map(f=>Math.abs(f.amt??f.est??(f.s==='bad'?book:0)))),light:only&&F[0].s==='ok',inW:!!w})}
  const sg=n=>r2(out.filter(x=>n.includes(x.g)).reduce((s,x)=>s+x.book,0)),profit=r2(-sg([4,5])),equity=r2(-sg([3])+profit);
- const warn=[];if(P){if(P.end&&P.end.k!==end.k)warn.push(`ตารางจ่ายล่วงหน้าเป็นงวด ${thD(P.end)} ไม่ตรงกับกระดาษทำการ`);if(P.bad)warn.push(`ตารางจ่ายล่วงหน้ามี ${P.bad} รายการที่ข้อมูลไม่ครบ`);const un=[...P.by].filter(([k,v])=>v&&!wp.has(k)&&!gl.has(k));if(un.length)warn.push('ตารางจ่ายล่วงหน้ามีเลขที่บัญชีที่ไม่พบในกระดาษทำการ: '+un.map(x=>x[0]).join(', '))}
+ const warn=[];if(D.F){const F=D.F,b=t=>t.replace(/บริษัท|ห้างหุ้นส่วน(จำกัด)?|จำกัด|\(มหาชน\)|[\s().,\-]/g,'');if(!F.A.length)warn.push('อ่านรายการในทะเบียนทรัพย์สินไม่ได้');if(F.end&&F.end.k!==end.k)warn.push(`ทะเบียนทรัพย์สินเป็นงวด ${thD(F.end)} ไม่ตรงกับกระดาษทำการ`);if(F.title&&D.title&&b(F.title)!==b(D.title))warn.push(`ทะเบียนทรัพย์สินเป็นของ ${F.title} ไม่ตรงกับกระดาษทำการ`)}if(P){if(P.end&&P.end.k!==end.k)warn.push(`ตารางจ่ายล่วงหน้าเป็นงวด ${thD(P.end)} ไม่ตรงกับกระดาษทำการ`);if(P.bad)warn.push(`ตารางจ่ายล่วงหน้ามี ${P.bad} รายการที่ข้อมูลไม่ครบ`);const un=[...P.by].filter(([k,v])=>v&&!wp.has(k)&&!gl.has(k));if(un.length)warn.push('ตารางจ่ายล่วงหน้ามีเลขที่บัญชีที่ไม่พบในกระดาษทำการ: '+un.map(x=>x[0]).join(', '))}
  return{rows:out,warn,mon,profit,equity,sum:{dr:r2(out.reduce((s,x)=>s+x.dr,0)),cr:r2(out.reduce((s,x)=>s+x.cr,0))}}}
 root.Audit={quest,load,check,kind,fmt,thD,day,r2,GROUPS,RANK,MS};
 })(typeof window!=='undefined'?window:globalThis);
