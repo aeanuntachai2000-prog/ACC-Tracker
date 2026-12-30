@@ -2193,7 +2193,7 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
 .dk-okrow i{flex:none;width:16px;text-align:center;font-style:normal;font-size:12px;color:var(--dk-done)}
 .dk-okrow strong{flex:1;font-weight:400;color:var(--dk-sub)}
 /* งานที่ครบแล้วเรียงลงมาแบบชิด ให้ที่ยังค้างเด่นกว่า */
-.dk-rows>:is(.dk-okrow,.dk-co){min-height:var(--row);padding-top:0;padding-bottom:0}
+.dk-rows>.dk-okrow{min-height:var(--row);padding-top:0;padding-bottom:0}
 .dk-rows>.dk-okrow{min-height:calc(var(--row)*.72)}
 .dk-row+.dk-okrow{margin-top:6px}
 .desk .dk-foot{margin-top:auto;padding-top:8px;font-size:var(--fs-s);color:var(--dk-dim)}
@@ -2202,13 +2202,22 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
 .dk-pending{display:flex;flex-direction:column;padding-bottom:8px}
 .dk-pending .dk-rows{flex:1;min-height:300px;contain:size;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--dk-line) transparent;padding-bottom:12px;-webkit-mask-image:linear-gradient(#000 calc(100% - 20px),transparent);mask-image:linear-gradient(#000 calc(100% - 20px),transparent)}
 .dk-pending h2{display:flex;align-items:baseline}
-.dk-key{display:flex;gap:14px;margin-left:auto!important}
-.dk-co{display:grid;grid-template-columns:44% minmax(0,1fr);align-items:center;gap:0 16px}
-.dk-co strong{font-weight:400}
-.dk-tasks{display:flex;flex-wrap:wrap;gap:0 14px;font-size:var(--fs-s);color:var(--dk-sub)}
-.dk-tasks span::before,.dk-key i::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--dk-todo)}
-.dk-key i{font-style:normal}
-.dk-tasks span.doing::before,.dk-key i.doing::before{background:var(--dk-doing)}
+.dk-pending h3{margin:14px 12px 4px;font-size:var(--fs-s);font-weight:600;color:var(--dk-text)}
+.dk-pending h3:first-child{margin-top:4px}
+.dk-pending h3 span{margin-left:4px;font-weight:400;color:var(--dk-sub)}
+/* บริษัทที่เริ่มแล้ว: ชื่อ หลอด จำนวน แล้วงานที่เหลืออยู่บรรทัดล่างเต็มความกว้าง */
+.dk-co{display:grid;grid-template-columns:minmax(0,1fr) 72px 40px;align-items:center;gap:1px 12px}.dk-co .dk-count{text-align:right}
+.dk-rows>.dk-co{padding-top:6px;padding-bottom:6px}
+.dk-co .dk-bar{background:var(--dk-line)}.dk-co .dk-bar .todo{background:none}
+.dk-tasks{grid-column:1/-1;display:flex;align-items:baseline;gap:0 12px;overflow:hidden;white-space:nowrap;font-size:var(--fs-s);color:var(--dk-sub)}
+.dk-tasks span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dk-tasks em{flex:none;font-style:normal}
+.dk-tasks span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--dk-todo)}
+.dk-tasks span.doing::before{background:var(--dk-doing)}
+.dk-idle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px}
+.dk-idle button{min-height:var(--row);padding:4px 12px;border:0;border-radius:10px;background:none;color:var(--dk-sub);font-size:var(--fs);text-align:left}
+.dk-idle button:hover{background:var(--dk-hover);color:var(--dk-text)}
+.dk-idle button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
 
 @media (max-width:1500px){
   .desk{padding:16px 24px 20px}
@@ -2218,8 +2227,6 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
 }
 /* จอสูง: ขยายตัวอักษรกับแถวไปพร้อมกัน ไม่ใช่เพิ่มแต่ที่ว่าง */
 @media (min-width:1501px) and (min-height:940px){.desk{--fs-title:21px;--fs-h:15px;--fs:14px;--fs-s:13px;--fs-num:21px;--fs-hero:46px;--ring-size:168px;--row:42px;gap:14px}.dk-card{padding-top:14px;padding-bottom:14px}.dk-rows>:is(.dk-row,.dk-day){padding-top:11px;padding-bottom:11px}}
-/* การ์ดบริษัทแคบ: ชื่อบรรทัดบน งานที่ค้างบรรทัดล่าง */
-@media (max-width:1700px){.dk-co{grid-template-columns:minmax(0,1fr)}.dk-rows>.dk-co{padding-top:5px;padding-bottom:5px}}
 @media (max-height:860px){
   .dk-hero span i{display:none}
   .desk{--fs-hero:36px;--ring-size:112px;padding-top:14px;padding-bottom:16px;gap:10px}
@@ -2228,7 +2235,6 @@ html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%
   .dk-rows>button{padding-top:5px;padding-bottom:5px}
 }
 @media (max-width:1330px){
-  .dk-key{display:none}
   .dk-split ul{grid-template-columns:repeat(6,1fr)}
   .dk-split li{grid-column:span 2}
   .dk-split li.fact{grid-column:span 3;display:flex;gap:8px}

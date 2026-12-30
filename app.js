@@ -3931,7 +3931,20 @@ function deskDuePanel(list) {
     </section>`;
 }
 
-/** บริษัทที่ยังมีงานค้าง: กำหนดส่งใกล้สุดก่อน แล้วตามจำนวนที่ค้าง */
+/** งานที่เหลือของบริษัท: เหลือไม่กี่งานบอกชื่อทุกงาน เหลือมากบอกเฉพาะที่กำลังทำกับจำนวนที่เหลือ */
+function deskCompanyNote(open) {
+  const cls = t => V2_LEVEL_CLASS[statusLevel(t.status)] || "todo";
+  const tag = t => `<span class="${cls(t)}">${escapeHTML(t.task_type)}</span>`;
+  if (open.length <= 3) return open.map(tag).join("");
+  const doing = open.filter(t => cls(t) === "doing");
+  const shown = doing.slice(0, 2);
+  const more = doing.length - shown.length;
+  const todo = open.length - doing.length;
+  return shown.map(tag).join("") + (more ? `<em>+${more}</em>` : "") + (todo ? `<em>ยังไม่เริ่ม ${todo}</em>` : "");
+}
+
+/** บริษัทที่ยังมีงานค้าง: ที่เริ่มแล้วบรรทัดละบริษัท ที่ยังไม่เริ่มเลยรวมเป็นกลุ่มเดียว
+    ปกติกลุ่มที่เริ่มแล้วอยู่บน แต่ถ้าใกล้กำหนดส่ง (ไม่เกิน 5 วัน) กลุ่มที่ยังไม่เริ่มขึ้นมาก่อน */
 function deskPendingPanel(comps) {
   const rows = comps.filter(c => c.stats.left).map(c => {
     const open = c.list
@@ -3940,16 +3953,28 @@ function deskPendingPanel(comps) {
     const due = Math.min(...open.map(t => v2DueDate(t)?.getTime() ?? Infinity));
     return { ...c, open, due };
   }).sort((a, b) => (a.due === b.due ? 0 : a.due - b.due) || (b.stats.left - a.stats.left) || a.cid.localeCompare(b.cid));
+  const started = rows.filter(c => c.stats.done || c.stats.doing);
+  const idle = rows.filter(c => !c.stats.done && !c.stats.doing);
+  const urgent = idle.some(c => c.due !== Infinity && ["soon", "late"].includes(v2DaysLeftText(new Date(c.due)).cls));
+  const startedHTML = started.length ? `
+        ${idle.length ? `<h3>เริ่มแล้ว <span>${started.length} บริษัท</span></h3>` : ""}
+        ${started.map(c => `
+          <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')" title="${escapeHTML(c.open.map(t => `${t.task_type}: ${t.status}`).join("\n"))}">
+            <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
+            ${deskBar(c.stats)}
+            <span class="dk-count">${c.stats.done}/${c.stats.required}</span>
+            <span class="dk-tasks">${deskCompanyNote(c.open)}</span>
+          </button>`).join("")}` : "";
+  const idleHTML = idle.length ? `
+        <h3>ยังไม่เริ่ม <span>${idle.length} บริษัท</span></h3>
+        <div class="dk-idle">
+          ${idle.map(c => `<button type="button" class="v2-ellipsis" onclick="v2OpenCompany('${escapeHTML(c.cid)}')" title="${escapeHTML(c.name)} · ${c.stats.left} งาน">${escapeHTML(c.name)}</button>`).join("")}
+        </div>` : "";
   return `
     <section class="dk-card dk-pending">
-      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span><span class="dk-key"><i class="doing">กำลังทำ</i><i>ยังไม่เริ่ม</i></span></h2>
+      <h2>บริษัทที่ต้องตาม <span>${rows.length} บริษัท</span></h2>
       <div class="dk-rows">
-        ${rows.map(c => `
-          <button type="button" class="dk-co" onclick="v2OpenCompany('${escapeHTML(c.cid)}')">
-            <strong class="v2-ellipsis">${escapeHTML(c.name)}</strong>
-            <span class="dk-tasks">${c.open.map(t =>
-              `<span class="${V2_LEVEL_CLASS[statusLevel(t.status)] || "todo"}" title="${escapeHTML(t.status)}">${escapeHTML(t.task_type)}</span>`).join("")}</span>
-          </button>`).join("") || `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
+        ${rows.length ? (urgent ? idleHTML + startedHTML : startedHTML + idleHTML) : `<p class="dk-empty">ปิดงานครบทุกบริษัทแล้ว</p>`}
       </div>
     </section>`;
 }
