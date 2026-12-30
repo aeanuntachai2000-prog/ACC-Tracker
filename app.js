@@ -646,26 +646,9 @@ function getFilingMonth(year, month) {
 }
 
 function getDueDateText(taskType, year, month) {
-  const tt = String(taskType || "");
-  const due = getFilingMonth(year, month);
-  const dueMonthText = THAI_MONTHS[due.month - 1] + " " + due.year;
-
-  if (tt.includes("ภ.พ.30") || tt === "VAT") {
-    return "กำหนดส่ง: 23 " + dueMonthText;
-  }
-
-  if (tt.includes("ภ.ง.ด.")) {
-    if (tt === "ภ.ง.ด.50" || tt === "ภ.ง.ด.51") {
-      return "กำหนดส่ง: ระบุตามกฎหมาย";
-    }
-    return "กำหนดส่ง: 15 " + dueMonthText;
-  }
-
-  if (tt === "ภ.พ.36") {
-    return "กำหนดส่ง: ระบุตามกฎหมาย";
-  }
-
-  return "-";
+  if (taskGroupOf(taskType) === "ยื่นแบบประจำปี") return "กำหนดส่ง: ระบุตามกฎหมาย";
+  const d = v2DueDate({ task_type: taskType, buddhist_year: year, month });
+  return d ? `กำหนดส่ง: ${d.getDate()} ${THAI_MONTHS[d.getMonth()]} ${d.getFullYear() + 543}` : "-";
 }
 
 function renderDashboardData() {
@@ -3585,7 +3568,8 @@ function v2FilingWindow(task) {
     // ภายใน 150 วันนับจากวันสุดท้ายของรอบบัญชี
     const endYear = m > fye ? y : y - 1;
     const end = new Date(endYear, fye, 0);               // วันสุดท้ายของเดือนปิดรอบ
-    const due = new Date(end); due.setDate(due.getDate() + 150);
+    const legal = new Date(end); legal.setDate(legal.getDate() + 150);
+    const due = annualOnlineDue(legal);
     const start = new Date(end); start.setDate(start.getDate() + 1);
     const opened = v2CompanyStart(task.company_id);
     return { start, due, notRequired: !!opened && opened > end };   // รอบบัญชีนี้ยังไม่ได้เปิดบริษัท
@@ -3596,7 +3580,7 @@ function v2FilingWindow(task) {
   const halfYear = m > half ? y : y - 1;
   const halfEnd = new Date(halfYear, half, 0);
   const start = new Date(halfEnd); start.setDate(start.getDate() + 1);
-  const due = new Date(y, m, 0);                         // สิ้นเดือนที่ต้องยื่น
+  const due = annualOnlineDue(new Date(y, m, 0));        // สิ้นเดือนที่ต้องยื่น (ออนไลน์ +8 วัน)
   // รอบบัญชีแรกที่ไม่ครบ 12 เดือน (เปิดบริษัทหลังวันเริ่มรอบ) ไม่ต้องยื่น ภ.ง.ด.51
   const fyStart = new Date(halfYear, half - 6, 1);
   const opened = v2CompanyStart(task.company_id);
@@ -3643,10 +3627,11 @@ function v2CompanyStart(companyId) {
   return isNaN(d) ? null : d;
 }
 
-/** "ส่ง 15 ธ.ค." สำหรับงานยื่นแบบรายเดือน */
-function v2DueDay(taskType) {
+/** วันที่ครบกำหนดของแบบรายเดือน (ก่อนเลื่อนวันหยุด) · ประกันสังคมเป็นวันที่ 23 ตั้งแต่กำหนดส่งปี 2570 */
+function v2DueDay(taskType, dueYear = 2570) {
   if (taskGroupOf(taskType) !== "ยื่นแบบรายเดือน") return null;
-  return String(taskType).includes("ภ.พ.30") ? 23 : 15;
+  const type = String(taskType);
+  return type.includes("ภ.พ.30") || (type === "ประกันสังคม" && dueYear >= 2570) ? 23 : 15;
 }
 
 function v2DueLabel(task) {
@@ -4471,7 +4456,8 @@ function v2DueDate(task) {
   const y = Number(task.buddhist_year), m = Number(task.month);
   if (group === "ยื่นแบบรายเดือน") {
     const due = getFilingMonth(y, m);
-    return new Date(due.year - 543, due.month - 1, v2DueDay(task.task_type));
+    const d = new Date(due.year - 543, due.month - 1, v2DueDay(task.task_type, due.year));
+    return usesDue2570(d) ? nextWorkday(d) : d;
   }
   if (group === "ยื่นแบบประจำปี") {
     return v2FilingWindow(task).due;
@@ -4556,7 +4542,7 @@ function renderDueCalendar() {
     <div class="v2">
       ${v2MonthSwitcher()}
       ${days.length ? days.map(dayCard).join("") : `<p class="v2-empty">งวดนี้ไม่มีแบบภาษีที่ต้องยื่น</p>`}
-      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 / ประกันสังคม · วันที่ 23 = ภ.พ.30 · ภ.ง.ด.50 = 150 วันหลังปิดรอบ · ภ.ง.ด.51 = 2 เดือนหลังครึ่งปี (แสดงเฉพาะรอบบัญชีปัจจุบัน)</p>
+      <p class="v2-muted v2-center">ใช้กำหนดยื่นออนไลน์: วันที่ 15 = ภ.ง.ด. / ภ.พ.36 · วันที่ 23 = ภ.พ.30 / ประกันสังคม · ปิดรอบ ธ.ค.: ภ.ง.ด.50 = 7 มิ.ย. / ภ.ง.ด.51 = 8 ก.ย. · ตรงวันหยุดเลื่อนเป็นวันทำการถัดไป (แสดงเฉพาะรอบบัญชีปัจจุบัน)</p>
     </div>
   `;
 }

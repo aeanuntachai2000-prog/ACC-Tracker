@@ -137,8 +137,8 @@ const diffM=(a,b)=>{const [y,m]=a.split('-').map(Number),[Y,M]=b.split('-').map(
 const label=p=>{if(!p)return '–';const [y,m]=p.split('-').map(Number);return `${TM[m-1]} ${y+543}`};
 const thD=d=>{if(!d)return '–';const [y,m,x]=d.split('-').map(Number);return `${x} ${TM[m-1]} ${y+543}`};
 function due(p,cfg){ // e-filing extension covers forms whose statutory date falls on or before cfg.ext
-  const [y,m]=addM(p,1).split('-').map(Number);const on=cfg.online&&`${y}-${p2(m)}-15`<=cfg.ext;const d=new Date(y,m-1,on?23:15);
-  while(d.getDay()%6===0)d.setDate(d.getDate()+1);return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`}
+  const [y,m]=addM(p,1).split('-').map(Number);const on=cfg.online&&`${y}-${p2(m)}-15`<=cfg.ext;const d=nextWorkday(new Date(y,m-1,on?23:15));
+  return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`}
 const late=e=>e.type==='p'&&e.date&&e.per?(k=>k>6?'late':k<0?'early':'')(diffM(e.date.slice(0,7),e.per)):'';
 const counts=e=>e.type==='s'||e.claim!==false&&e.kind!=='n'&&!late(e);
 function calc(c){
