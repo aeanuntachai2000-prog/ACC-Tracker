@@ -1742,6 +1742,10 @@ body,.app-shell,.main-area{min-height:100vh;min-height:100dvh}
 .v2-tax-row.zero strong,.v2-tax-row.zero .v2-pct{color:#7c8186!important;font-weight:500}
 .v2-tax-row.done .v2-pct{color:#2fd4c4!important}
 .v2-tax-row.done .v2-bar span{background:#2fd4c4!important;box-shadow:0 0 10px rgba(47,212,196,.5)}
+/* บรรทัดงานค้างงวดก่อน */
+.v2-prev{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:34px;padding:0 14px;border:0;border-radius:12px;background:rgba(216,171,92,.14);color:#ecd9b4;font:inherit;font-size:14px;text-align:left}
+.v2-prev::after{content:"";position:absolute;inset:-5px 0}        /* พื้นที่แตะใหญ่กว่าที่เห็น */
+.v2-prev i{font-style:normal;font-size:18px}
 /* ให้หน้าหลักพอดีหนึ่งจอ */
 .v2-home .v2-hero-ring{padding:12px 14px;gap:6px 14px}
 .v2-home .v2-tile{padding:9px 6px 8px}
@@ -2128,6 +2132,10 @@ html[data-theme="gold"] :is(.desk,.tk,.cp){--dk-mix:#212629;--dk-bg:#151719;--dk
 .desk .dk-focus{grid-column:1/-1;display:flex;align-items:center;gap:14px;margin-top:-6px;font-size:var(--fs);color:var(--dk-text)}
 .dk-focus>strong{flex:none;font-size:var(--fs-s);font-weight:600;padding:3px 11px;border-radius:20px;background:color-mix(in srgb,var(--dk-todo) 24%,transparent);color:color-mix(in srgb,var(--dk-todo) 45%,#fff)}
 .dk-focus b{font-weight:600}
+.dk-prev{flex:none;margin:-4px 0 -4px auto;padding:4px 14px;border:0;border-radius:20px;background:color-mix(in srgb,var(--dk-doing) 18%,transparent);color:color-mix(in srgb,var(--dk-doing) 45%,#fff);font:inherit;font-size:var(--fs-s);white-space:nowrap}
+.dk-prev:hover{background:color-mix(in srgb,var(--dk-doing) 28%,transparent)}
+.dk-prev:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.dk-prev i{margin-left:8px;font-style:normal}
 .dk-focus .sep{display:inline-block;width:1px;height:14px;margin:0 16px;vertical-align:-2px;background:var(--dk-line)}
 .dk-card{background:var(--dk-card);border-radius:20px;padding:14px 22px;min-width:0}
 html:not([data-theme]) .dk-card{-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%)}
