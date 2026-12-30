@@ -172,6 +172,27 @@ function byType() {
     </section>`;
 }
 
+/** งานค้างของงวดก่อน (จากหน้าหลัก): ทุกงานที่ยังค้างในหน้าเดียว แยกตามงาน */
+function renderLeft() {
+  currentPage = "leftover";
+  useContext("left");
+  const list = v2PeriodTasks();
+  const here = t => isOpen(t) || touched.has(String(t.task_id));
+  const left = v2Stats(list).left;
+  const types = typesInPeriod(list).map(x => ({ ...x, rows: x.items.filter(here) })).filter(x => x.rows.length);
+  pageContent.innerHTML = `
+    <div class="v2 mb">
+      ${v2MonthSwitcher()}
+      ${types.map(x => `
+      <section class="v2-card mb-card">
+        <div class="mb-h"><span>${e(x.name)}</span><em>${x.s.left ? `ค้าง ${x.s.left}` : "ครบแล้ว ✓"}</em></div>
+        ${x.rows.sort((a, b) => String(a.company_id).localeCompare(String(b.company_id))).map(t => row(t, v2CompanyName(t.company_id), t.note)).join("")}
+      </section>`).join("") || `<p class="v2-empty">ไม่มีงานค้างในงวดนี้</p>`}
+    </div>`;
+  v2Here = { label: "งานค้าง", restore: () => { setActive("tasks"); PHONE.matches ? renderLeft() : renderCompanyList(); } };
+  head(left ? `งานค้าง ${left} รายการ` : "งานค้าง");
+}
+
 function setType(name) {
   type = name;
   const y = window.scrollY;
@@ -423,14 +444,14 @@ document.addEventListener("visibilitychange", () => {
 PHONE.addEventListener("change", () => {
   closeSheet();
   head(null);
-  if (currentPage === "companyList") renderCompanyList();
+  if (currentPage === "leftover" || currentPage === "companyList") v2Peek && PHONE.matches ? renderLeft() : renderCompanyList();
   if (currentPage === "companyTasks") renderCompanyTasks(currentCompanyId, true);
   if (currentPage === "search") renderTasksPage();
 });
 
 return {
   on: () => PHONE.matches,
-  leave, renderTasks, renderCompany, renderSearch, results, setView, setType, openType, tick, sheet, closeSheet, filter, refresh,
+  leave, renderTasks, renderLeft, renderCompany, renderSearch, results, setView, setType, openType, tick, sheet, closeSheet, filter, refresh,
   fold(key) { expanded.has(key) ? expanded.delete(key) : expanded.add(key); rerenderCurrentView(); },
   more() { shown += 50; results(); }
 };

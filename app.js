@@ -623,9 +623,9 @@ function updateNavigationCounts() {
 
 /* 10. DASHBOARD */
 
-function getTaxMonth() {
-  let taxMonthIndex = currentMonthIndex - 1;
-  let taxYear = currentBuddhistYear;
+function getTaxMonth(monthIndex = currentMonthIndex, year = currentBuddhistYear) {
+  let taxMonthIndex = monthIndex - 1;
+  let taxYear = year;
 
   if (taxMonthIndex < 0) {
     taxMonthIndex = 11;
@@ -3021,6 +3021,9 @@ function rerenderCurrentView() {
     case "companyList":
       renderCompanyList();
       break;
+    case "leftover":
+      AccMobile.renderLeft();
+      break;
     case "companies":
       AccCompany.redraw();
       break;
@@ -3530,8 +3533,8 @@ const THAI_MONTHS_SHORT = [
   "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
 ];
 
-function v2MonthTasks() {
-  const tax = getTaxMonth();
+function v2MonthTasks(monthIndex, year) {
+  const tax = getTaxMonth(monthIndex, year);
   return tasks.filter(t =>
     Number(t.buddhist_year) === Number(tax.year) &&
     Number(t.month) === Number(tax.month)
@@ -3606,12 +3609,21 @@ function v2FilingWindow(task) {
  *  - แบบประจำปี เมื่อเดือนทำงานอยู่ในช่วง ปิดรอบ → กำหนดส่ง (หรือเลยกำหนดแล้วแต่ยังไม่เสร็จ)
  */
 function v2PeriodTasks() {
-  const workStart = new Date(currentBuddhistYear - 543, currentMonthIndex, 1);
-  const monthly = v2MonthTasks().filter(t => taskGroupOf(t.task_type) !== "ยื่นแบบประจำปี");
+  const list = v2TasksOf(currentMonthIndex, currentBuddhistYear);
+  if (!v2Peek) return list;
+  // เปิดดูงานค้างงวดก่อน: แบบประจำปีที่ยังแสดงในงวดหลักอยู่แล้ว ไม่นับว่าเป็นงานค้างของงวดก่อน
+  const main = new Set(v2TasksOf(v2Peek.monthIndex, v2Peek.year));
+  return list.filter(t => !main.has(t));
+}
+
+/** งานของงวดที่ทำในเดือน monthIndex (0-11) ปี พ.ศ. year */
+function v2TasksOf(monthIndex, year) {
+  const workStart = new Date(year - 543, monthIndex, 1);
+  const monthly = v2MonthTasks(monthIndex, year).filter(t => taskGroupOf(t.task_type) !== "ยื่นแบบประจำปี");
   // แบบประจำปี: แสดงเฉพาะรอบบัญชีปัจจุบัน — ตั้งแต่งวดแรกหลังปิดรอบ (ครึ่งปี/ทั้งปี) ถึงเดือนที่ครบกำหนด
   // รอบที่ผ่านไปแล้วไม่แสดงซ้ำ และข้ามรอบที่บริษัทยังไม่ได้เริ่มกิจการ
   // เริ่มแสดงตั้งแต่งวดภาษีแรกหลังปิดรอบ (ปิด 31 ธ.ค. → เริ่มงวด ม.ค. ซึ่งทำงานใน ก.พ.)
-  const tax = getTaxMonth();
+  const tax = getTaxMonth(monthIndex, year);
   const taxStart = new Date(tax.year - 543, tax.month - 1, 1);
   const annual = tasks.filter(t => {
     const w = v2FilingWindow(t);
@@ -3663,7 +3675,52 @@ function v2RenderTopbarPeriod(show) {
     <button class="tp-btn" onclick="v2ShiftMonth(1)" aria-label="งวดถัดไป">›</button>`;
 }
 
+/* ---------- งานค้างของงวดก่อน (บรรทัดบนหน้าหลัก) ----------
+   กดแล้วเลื่อนไปงวดก่อนชั่วคราว v2Peek จำงวดหลักไว้ พอย้อนกลับหรือไปเมนูอื่นจะกลับมางวดหลักเอง */
+let v2Peek = null;           // { monthIndex, year, onlyOpen } ของงวดหลัก
+
+const v2PeriodNow = () => ({ monthIndex: currentMonthIndex, year: currentBuddhistYear, onlyOpen: v2OnlyOpen });
+
+function v2UsePeriod(p, peek) {
+  currentMonthIndex = p.monthIndex;
+  currentBuddhistYear = p.year;
+  v2OnlyOpen = p.onlyOpen;
+  v2Peek = peek;
+  updateNavigationCounts();
+}
+
+/** งวดก่อนของงวดที่เลือก พร้อมจำนวนที่ยังค้าง · null = ไม่ต้องแสดง (ไม่มีค้าง หรือกำลังย้อนดูงวดเก่า) */
+function v2PrevLeft() {
+  const today = new Date();
+  if (currentBuddhistYear * 12 + currentMonthIndex < (today.getFullYear() + 543) * 12 + today.getMonth()) return null;
+  const monthIndex = (currentMonthIndex + 11) % 12;
+  const year = currentBuddhistYear - (currentMonthIndex === 0 ? 1 : 0);
+  const main = new Set(v2TasksOf(currentMonthIndex, currentBuddhistYear));
+  const left = v2Stats(v2TasksOf(monthIndex, year).filter(t => !main.has(t))).left;
+  return left ? { monthIndex, year, left } : null;
+}
+
+function v2PrevLeftButton(cls) {
+  const prev = v2PrevLeft();
+  if (!prev) return "";
+  const tax = getTaxMonth(prev.monthIndex, prev.year);
+  return `<button type="button" class="${cls}" onclick="v2OpenPrevLeft()"><span>งวดก่อน (${THAI_MONTHS_SHORT[tax.month - 1]} ${String(tax.year).slice(2)}) ค้าง <b>${formatNumber(prev.left)}</b> รายการ</span><i aria-hidden="true">›</i></button>`;
+}
+
+function v2OpenPrevLeft() {
+  const prev = v2PrevLeft();
+  if (!prev) return;
+  v2PushHere();
+  v2UsePeriod({ ...prev, onlyOpen: true }, v2PeriodNow());
+  v2CompanySearch = "";
+  setActive("tasks");
+  if (AccMobile.on()) AccMobile.renderLeft();
+  else renderCompanyList();
+  window.scrollTo(0, 0);
+}
+
 function v2ShiftMonth(delta) {
+  v2Peek = null;             // เลือกงวดเองแล้ว อยู่งวดนั้นต่อ
   currentMonthIndex += delta;
   if (currentMonthIndex < 0) { currentMonthIndex = 11; currentBuddhistYear -= 1; }
   if (currentMonthIndex > 11) { currentMonthIndex = 0; currentBuddhistYear += 1; }
@@ -4018,7 +4075,7 @@ function renderDeskOverview() {
         <p>งวด${THAI_MONTHS[tax.month - 1]} ${tax.year}</p>
       </header>
 
-      <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span></p>
+      <p class="dk-focus"><strong>ต้องทำก่อน</strong><span>${deskFocus(list)}</span>${v2PrevLeftButton("dk-prev")}</p>
 
       <section class="dk-card dk-summary">
         <div class="dk-hero${all.pct === 100 ? " full" : ""}">${deskRing(all)}<b>${all.pct}<small>%</small></b><span>${formatNumber(all.done)}/${formatNumber(all.required)}<i> งาน</i></span></div>
@@ -4096,6 +4153,7 @@ function renderOverview() {
           ? `<div class="v2-note">📥 รับเอกสารแล้ว รอบันทึก ${formatNumber(all.waitRecord)} รายการ</div>`
           : (all.required && all.left === 0 ? `<div class="v2-note ok">✓ ปิดงานครบทุกบริษัทในงวดนี้</div>` : "")}
       </section>
+      ${v2PrevLeftButton("v2-prev")}
 
       ${groups.length ? `
         <h2 class="v2-h">งานประจำเดือน</h2>
@@ -4290,7 +4348,8 @@ function v2CompanyTable(comps) {
 function v2CompanyListBody() {
   const q = v2CompanySearch.trim().toLowerCase();
   const all = v2CompaniesInMonth(v2PeriodTasks());
-  const shown = all.filter(c => !q || (c.name + " " + c.cid).toLowerCase().includes(q));
+  const openOnly = v2Peek && v2ListMode() !== "table";     // ตารางมีปุ่ม "เฉพาะที่ยังค้าง" ของตัวเอง
+  const shown = all.filter(c => (!openOnly || c.stats.left) && (!q || (c.name + " " + c.cid).toLowerCase().includes(q)));
   if (!shown.length) return `<p class="v2-empty">${all.length ? "ไม่พบบริษัท" : "ไม่มีงานในงวดนี้"}</p>`;
   return v2ListMode() === "table" ? v2CompanyTable(shown) : shown.map(v2CompanyCard).join("");
 }
@@ -4565,8 +4624,8 @@ function navSnapshot() {
   const page = navPage, companyId = currentCompanyId;
   let restore = () => { setActive(page); renderModule(page); };
   if (currentPage === "companyTasks") restore = () => { setActive(page); renderCompanyTasks(companyId); };
-  else if (v2Here && ["overview", "companyList", "calendar", "taxPending", "companies"].includes(currentPage)) restore = v2Here.restore;
-  return { restore, stack: v2Stack.slice(), scroll: window.scrollY };
+  else if (v2Here && ["overview", "companyList", "leftover", "calendar", "taxPending", "companies"].includes(currentPage)) restore = v2Here.restore;
+  return { restore, stack: v2Stack.slice(), scroll: window.scrollY, period: v2PeriodNow(), peek: v2Peek };
 }
 
 function navPush() {
@@ -4580,6 +4639,7 @@ function navPush() {
 function v2Go(page) {
   const samePage = page === navPage && !v2Stack.length;
   if (!samePage) navPush();
+  if (v2Peek) v2UsePeriod(v2Peek, null);
   v2Stack = [];
   setActive(page);
   renderModule(page);
@@ -4608,6 +4668,7 @@ window.addEventListener("popstate", event => {
   navSnaps[navIndex] = navSnapshot();
   navIndex = state.acc;
   if (!snap) return;
+  if (v2Peek || snap.peek) v2UsePeriod(snap.period, snap.peek);
   v2Stack = snap.stack.slice();
   snap.restore();
   requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
