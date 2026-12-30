@@ -3866,7 +3866,7 @@ function deskTypePanel(title, list, isTax) {
         ${open.map(r => `
           <button type="button" class="dk-row" onclick="v2OpenTax('${escapeHTML(r.type)}')">
             <strong>${escapeHTML(r.type)}</strong>
-            <span class="dk-count">เสร็จ ${r.s.done} จาก ${r.s.required}</span>
+            <span class="dk-count"><i>เสร็จ </i>${r.s.done}<i> จาก </i><u>/</u>${r.s.required}</span>
             ${deskBar(r.s)}
             <span class="dk-notes">${note(r)}</span>
           </button>`).join("")}
@@ -4017,7 +4017,23 @@ function renderDeskOverview() {
       ${deskTypePanel("งานเอกสาร", list, false)}
       ${deskPendingPanel(comps)}
     </div>`;
+  deskFit();
 }
+
+/**
+ * ให้หน้าหลักพอดีจอโดยไม่ต้องเลื่อน: งานค้างหลายประเภท (เช่นต้นเดือน) ทำให้การ์ดยาวขึ้น
+ * จึงลองจากแบบโปร่งไปแบบแน่น (data-fit 0-5) แล้วหยุดที่แบบแรกที่พอดี
+ */
+function deskFit() {
+  const desk = pageContent.querySelector(".desk");
+  if (!desk) return;
+  for (let level = 0; level <= 5; level++) {
+    desk.dataset.fit = level;
+    if (document.documentElement.scrollHeight <= window.innerHeight) return;
+  }
+}
+window.addEventListener("resize", deskFit);
+document.fonts?.ready.then(deskFit);
 
 function renderOverview() {
   currentPage = "overview";
