@@ -74,6 +74,7 @@ const TASK_STATUSES = [
 function showToast(message) {
   if (!toast) return;
 
+  toast.classList.remove("act");
   toast.textContent = message;
   toast.classList.add("show");
 
@@ -1195,7 +1196,7 @@ function renderPendingTasks() {
     });
   });
 
-  location.hash = "pending";
+  setHash("pending");
 }
 
 function renderTasksByStatus(filterType) {
@@ -1287,7 +1288,7 @@ function renderTasksByStatus(filterType) {
     </div>
   `;
 
-  location.hash = "tasklist-" + filterType;
+  setHash("tasklist-" + filterType);
 }
 
 function renderCompanyDashboard(companyId) {
@@ -1421,7 +1422,7 @@ function renderCompanyDashboard(companyId) {
     });
   });
 
-  location.hash = "company-" + companyId;
+  setHash("company-" + companyId);
 }
 
 function filterPendingByCompany(companyId) {
@@ -1519,7 +1520,7 @@ function filterPendingByCompany(companyId) {
     });
   });
 
-  location.hash = "pending-" + companyId;
+  setHash("pending-" + companyId);
 }
 
 function setText(id, value) {
@@ -1611,11 +1612,17 @@ function initMonthControl() {
 
 function setActive(page) {
   currentPage = page;
+  navPage = page;
+  AccMobile.leave();
   v2RenderTopbarPeriod(false);    // หน้าที่ใช้งวดจะแสดงแถบเองตอนวาด
 
   document.querySelectorAll("[data-page]").forEach(el => {
     el.classList.toggle("active", el.dataset.page === page);
   });
+
+  // แถบล่าง: หน้าที่เปิดจากเมนู ให้ปุ่มเพิ่มเติมสว่าง
+  document.getElementById("mobileMore")
+    ?.classList.toggle("active", !["dashboard", "tasks", "calendar"].includes(page));
 
   const crumb = document.getElementById("pageCrumb");
 
@@ -2537,7 +2544,7 @@ function accRenderExcelPreviewResult() {
 function renderModule(page) {
   if (page === "dashboard") {
     renderOverview();
-    location.hash = "dashboard";
+    setHash("dashboard");
     return;
   }
 
@@ -2605,7 +2612,7 @@ function renderModule(page) {
     </div>
   `;
 
-  location.hash = page;
+  setHash(page);
 }
 
 
@@ -2642,7 +2649,7 @@ function renderSyncInfoPage() {
     </div>
   `;
 
-  location.hash = "import";
+  setHash("import");
 }
 
 
@@ -2653,6 +2660,12 @@ function renderSyncInfoPage() {
 
 
 function renderTasksPage() {
+  if (AccMobile.on()) {
+    AccMobile.renderSearch();
+    setHash("search");
+    return;
+  }
+
   pageContent.innerHTML = `
     <div class="page-heading">
       <div>
@@ -2764,7 +2777,7 @@ function renderTasksPage() {
       `;
     });
 
-  location.hash = "tasks";
+  setHash("tasks");
 }
 
 
@@ -3021,6 +3034,9 @@ function rerenderCurrentView() {
       if (currentCompanyId != null) renderCompanyTasks(currentCompanyId, true);
       break;
     case "search":
+      if (AccMobile.on()) AccMobile.results();
+      else renderTaskTable();
+      break;
     case "tasks":
       renderTaskTable();
       break;
@@ -3078,9 +3094,7 @@ document.addEventListener("click", event => {
 
   if (!pageMeta[page]) return;
 
-  v2Stack = [];          // เปลี่ยนเมนู = เริ่มเส้นทางใหม่
-  setActive(page);
-  renderModule(page);
+  v2Go(page);
   closeMenu();
 });
 
@@ -3192,6 +3206,15 @@ if (
 
 /* 20. START APPLICATION */
 
+function sortTasks() {
+  tasks.sort((a, b) =>
+    (Number(a.buddhist_year) - Number(b.buddhist_year)) ||
+    (Number(a.month) - Number(b.month)) ||
+    String(a.company_id).localeCompare(String(b.company_id)) ||
+    (taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
+  );
+}
+
 async function startApplication() {
   if (isLoading) return;
 
@@ -3210,12 +3233,7 @@ async function startApplication() {
     ]);
 
     // เรียงงานตาม ปี → เดือน → บริษัท → ลำดับประเภทงาน (เหมือนในชีต)
-    tasks.sort((a, b) =>
-      (Number(a.buddhist_year) - Number(b.buddhist_year)) ||
-      (Number(a.month) - Number(b.month)) ||
-      String(a.company_id).localeCompare(String(b.company_id)) ||
-      (taskTypeOrder(a.task_type) - taskTypeOrder(b.task_type))
-    );
+    sortTasks();
 
     updateNavigationCounts();
 
@@ -3236,8 +3254,9 @@ async function startApplication() {
     }
 
     // เปิดแอปที่หน้าหลักทุกครั้ง
-    location.hash = "dashboard";
+    setHash("dashboard");
 
+    navStart();
     setActive("dashboard");
     renderModule("dashboard");
 
@@ -3921,7 +3940,7 @@ function deskDuePanel(list) {
           const types = [...new Set(items.filter(t => statusLevel(t.status) !== "ไม่เกี่ยวข้อง").map(t => t.task_type))]
             .sort((a, b) => taskTypeOrder(a) - taskTypeOrder(b));
           return `
-          <button type="button" class="dk-day" onclick="setActive('calendar');renderModule('calendar')">
+          <button type="button" class="dk-day" onclick="v2Go('calendar')">
             <span class="dk-date"><b>${date.getDate()}</b>${THAI_MONTHS_SHORT[date.getMonth()]}</span>
             <span class="dk-day-body"><strong>${s.left ? `ค้าง ${s.left} รายการ` : "ส่งครบแล้ว"}</strong><span class="v2-ellipsis">${types.map(escapeHTML).join(" · ")}</span></span>
             <span class="dk-tag ${s.left ? left.cls : "ok"}">${s.left ? left.text : "✓ ครบ"}</span>
@@ -4277,6 +4296,7 @@ function v2CompanyListBody() {
 }
 
 function renderCompanyList() {
+  if (AccMobile.on()) { AccMobile.renderTasks(); return; }
   currentPage = "companyList";
   v2Here = { label: "บริษัททั้งหมด", restore: () => { setActive("tasks"); renderCompanyList(); } };
   const mode = v2ListMode();
@@ -4298,7 +4318,7 @@ function renderCompanyList() {
       <section class="${mode === "table" ? "tk" : `v2-list ${mode === "rows" ? "v2-rows" : ""}`}" id="v2CompanyList">
         ${v2CompanyListBody()}
       </section>
-      <button class="v2-link" onclick="setActive('search');renderModule('search')">ค้นหางานทุกเดือน (ตัวกรองละเอียด) →</button>
+      <button class="v2-link" onclick="v2Go('search')">ค้นหางานทุกเดือน (ตัวกรองละเอียด) →</button>
     </div>
   `;
 }
@@ -4312,6 +4332,7 @@ function v2FilterCompanies() {
 /* ---------- งานของบริษัท ---------- */
 
 function renderCompanyTasks(companyId, keepScroll = false) {
+  if (AccMobile.on()) { AccMobile.renderCompany(companyId, keepScroll); return; }
   currentPage = "companyTasks";
   v2Here = null;
   currentCompanyId = companyId;
@@ -4488,6 +4509,7 @@ let v2Here = null;     // หน้าปัจจุบันที่กลั
 let v2Stack = [];      // ประวัติ: กดย้อนกลับแล้วกลับไปหน้าและตำแหน่งเดิม
 
 function v2PushHere() {
+  navPush();
   if (v2Here) v2Stack.push({ ...v2Here, scroll: window.scrollY });
 }
 
@@ -4497,6 +4519,7 @@ function v2OpenCompany(companyId) {
 }
 
 function v2OpenTax(type) {
+  if (AccMobile.on()) { AccMobile.openType(type); return; }
   v2PushHere();
   renderTaxPending(type);
 }
@@ -4507,6 +4530,7 @@ function v2BackLabel() {
 }
 
 function v2Back() {
+  if (v2Stack.length && navIndex > 0) { history.back(); return; }     // popstate พากลับพร้อมตำแหน่งเดิม
   const top = v2Stack.pop();
   if (top) {
     top.restore();
@@ -4516,3 +4540,75 @@ function v2Back() {
     renderModule("tasks");
   }
 }
+
+
+/* ---------- ปุ่มย้อนกลับของเครื่อง / ปัดขอบจอ ----------
+   ทุกครั้งที่ไปหน้าใหม่ จำหน้าที่จากมาไว้ใน navSnaps[ลำดับ] แล้วเพิ่มประวัติของเบราว์เซอร์หนึ่งขั้น */
+
+const NAV_BOOT = Date.now();     // แยกประวัติของรอบนี้จากก่อนโหลดหน้าใหม่
+var navPage = "dashboard";       // เมนูที่เปิดอยู่
+let navIndex = 0;
+let navSnaps = [];
+
+function setHash(value) {
+  history.replaceState(history.state, "", "#" + value);
+}
+
+function navStart() {
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  navIndex = 0;
+  navSnaps = [];
+  history.replaceState({ acc: 0, boot: NAV_BOOT }, "");
+}
+
+function navSnapshot() {
+  const page = navPage, companyId = currentCompanyId;
+  let restore = () => { setActive(page); renderModule(page); };
+  if (currentPage === "companyTasks") restore = () => { setActive(page); renderCompanyTasks(companyId); };
+  else if (v2Here && ["overview", "companyList", "calendar", "taxPending", "companies"].includes(currentPage)) restore = v2Here.restore;
+  return { restore, stack: v2Stack.slice(), scroll: window.scrollY };
+}
+
+function navPush() {
+  navSnaps[navIndex] = navSnapshot();
+  navIndex += 1;
+  navSnaps.length = navIndex;
+  history.pushState({ acc: navIndex, boot: NAV_BOOT }, "");
+}
+
+/** ไปเมนูอื่น = เริ่มเส้นทางใหม่ */
+function v2Go(page) {
+  const samePage = page === navPage && !v2Stack.length;
+  if (!samePage) navPush();
+  v2Stack = [];
+  setActive(page);
+  renderModule(page);
+  if (AccMobile.on()) window.scrollTo(0, 0);
+}
+
+window.addEventListener("popstate", event => {
+  const state = event.state;
+  if (!state || typeof state.acc !== "number") return;
+  if (state.boot !== NAV_BOOT) {            // ประวัติก่อนโหลดหน้าใหม่: กลับหน้าหลัก
+    if (!currentUser) return;
+    navStart();
+    v2Stack = [];
+    setActive("dashboard");
+    renderModule("dashboard");
+    return;
+  }
+  if (state.acc === navIndex) return;
+  // มีหน้าต่างเปิดอยู่ (เช่น กำลังแก้ข้อมูลบริษัท): ไม่ออกจากหน้า · แผ่นเลือกสถานะแค่ปิด
+  if (AccMobile.closeSheet() || document.querySelector("dialog[open]")) {
+    history.go(navIndex - state.acc);
+    return;
+  }
+  closeMenu();
+  const snap = navSnaps[state.acc];
+  navSnaps[navIndex] = navSnapshot();
+  navIndex = state.acc;
+  if (!snap) return;
+  v2Stack = snap.stack.slice();
+  snap.restore();
+  requestAnimationFrame(() => window.scrollTo(0, snap.scroll));
+});

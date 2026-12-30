@@ -236,7 +236,7 @@ $('pick').onclick=()=>$('file').click();$('file').onchange=async e=>{const l=[..
 let dn=0;host.addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on');clearTimeout(dn);dn=setTimeout(()=>$('drop').classList.remove('on'),200)});host.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');if(e.dataTransfer.files.length)take(e.dataTransfer.files)});
 {const P=$('per'),B=$('bars');const sync=()=>{P.innerHTML=[...B.querySelectorAll('[data-p]')].map(b=>`<option value="${b.dataset.p}"${b.getAttribute('aria-pressed')==='true'?' selected':''}>${C.label(b.dataset.p)}</option>`).join('')};
 P.onchange=()=>B.querySelector(`[data-p="${P.value}"]`).click(),P.focus();new MutationObserver(sync).observe(B,{childList:true});sync()}
-async function render0(){currentPage='vat';location.hash='vat';
+async function render0(){currentPage='vat';setHash('vat');
  if(!companies.length){pageContent.innerHTML='<div class="v2 v2-more"><div class="v2-company-head"><h1>ภาษีมูลค่าเพิ่ม</h1></div><section class="v2-card" style="padding:14px 16px">ยังไม่มีรายชื่อบริษัทในระบบ</section></div>';return}
  const stay=pageContent.contains(host),u=String(currentUser?.id||'local');if(!stay){host.style.visibility=c&&uid0===u?'':'hidden';pageContent.replaceChildren(host)}
  if(uid0!==u){uid0=u;c=null;meta={cur:'',tpl:{}};doc?.close();idb?.close();idb=await open(u);doc=openDoc(u);$('cs').textContent='กำลังโหลดข้อมูล';host.style.visibility='';$('pg').style.visibility='hidden';await doc.first(6000);$('pg').style.visibility='';const m=await kv('get','meta');if(m)meta={...meta,...m};await load(meta.cur)}
