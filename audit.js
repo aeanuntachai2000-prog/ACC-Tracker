@@ -221,7 +221,7 @@ function sample(){const G=[['บริษัท ตัวอย่าง จำ�
  for(const k in A){const[t,o]=A[k];G.push([k,null,t,null,null,null,o],...Q[k]);const c=Audit.r2(Q[k].reduce((s,e)=>s+(e[4]||0)-(e[5]||0),o));W.push([k,t,c>0?c:null,c<0?-c:null])}
  return[{name:'กระดาษทำการ',rows:W},{name:'GL',rows:G}]}
 
-async function render(id){currentPage='audit';location.hash='audit';
+async function render(id){currentPage='audit';setHash('audit');
  if(!companies.length){pageContent.innerHTML='<div class="v2 v2-more"><div class="v2-company-head"><h1>ตรวจงบ</h1></div><section class="v2-card" style="padding:14px 16px">ยังไม่มีรายชื่อบริษัทในระบบ</section></div>';return}
  if(!pageContent.contains(host))pageContent.replaceChildren(host);const u=String(currentUser?.id||'local');
  if(uid0!==u){uid0=u;idb?.close();co='';R=D=null;$('view').innerHTML='';idb=await openDb('acc-audit-'+u)}

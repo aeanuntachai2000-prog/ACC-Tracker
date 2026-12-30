@@ -690,7 +690,7 @@ function bind(root) {
 
 async function render() {
   currentPage = "platform";
-  pageContent.innerHTML = '<div class="v2 v2-more pf" id="pf"></div>'; bind($("pf")); location.hash = "platform";
+  pageContent.innerHTML = '<div class="v2 v2-more pf" id="pf"></div>'; bind($("pf")); setHash("platform");
   if (!companies.length) { $("pf").innerHTML = '<div class="v2-company-head"><h1>แพลตฟอร์ม</h1></div><section class="v2-card pf-card"><p>ยังไม่มีรายชื่อบริษัทในระบบ</p></section>'; return; }
   if (!ready) await (ready = (async () => {
     await openDB(); doc = openDoc(); if (here()) $("pf").innerHTML = '<p class="v2-muted">กำลังโหลดข้อมูล</p>'; await doc.first(6000);

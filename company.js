@@ -230,7 +230,7 @@ function detail(id) {
 
 function draw() {
   currentPage = "companies";
-  location.hash = "companies";
+  setHash("companies");
   const desktop = V2_DESKTOP.matches;
   if (desktop && !byId(selected)) selected = companies[0]?.company_id ?? null;
   const single = !desktop && detailOnly && byId(selected);
@@ -261,7 +261,7 @@ function onClick(ev) {
   else if (b.dataset.copy !== undefined) copy(b.dataset.copy);
   else if (b.dataset.tasks !== undefined) v2OpenCompany(b.dataset.tasks);
   else if (b.dataset.edit !== undefined) edit(selected, b.dataset.edit);
-  else if (b.dataset.audit !== undefined) { setActive("audit"); AccAudit.render(b.dataset.audit); }
+  else if (b.dataset.audit !== undefined) { navPush(); v2Stack = []; setActive("audit"); AccAudit.render(b.dataset.audit); }
   else if (b.dataset.back !== undefined) { detailOnly = false; v2Back(); }
 }
 

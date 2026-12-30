@@ -1,0 +1,110 @@
+/* ==========================================
+   มือถือ (จอไม่เกิน 700px): หน้างาน งานของบริษัท ค้นหา · ใช้คู่กับ mobile.js
+========================================== */
+.mb-back{display:none}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:14px}
+.toast.act button{flex:none;border:0;background:none;color:#f0d999;font-weight:600;font-size:14px;min-height:44px;padding:0 6px}
+
+@media (max-width:700px){
+  .mb,.mb-sheet{--ok:#55b18d;--mid:#d8ab5c;--no:#d87d88;--ln:rgba(255,255,255,.08)}
+  .v2.mb{gap:10px;grid-template-columns:minmax(0,1fr)}
+  .mb button,.mb-sheet button{-webkit-tap-highlight-color:transparent;font-family:inherit}
+
+  /* แถบบน */
+  .topbar-left{min-width:0;flex:1}
+  .breadcrumb{min-width:0}
+  .tp-btn{position:relative}
+  .tp-btn::after{content:"";position:absolute;inset:-9px -6px}        /* พื้นที่แตะใหญ่ขึ้น หน้าตาเท่าเดิม */
+  .topbar.mb-sub .menu-toggle{display:none}
+  .topbar.mb-sub .mb-back{display:grid;place-items:center;flex:none;width:44px;height:44px;margin-left:-14px;border:0;background:none;color:var(--gold-light);font-size:28px;line-height:1}
+  .topbar.mb-sub .topbar-left{padding-right:10px}
+  .topbar.mb-sub #pageCrumb{font-size:15.5px;line-height:1.3;color:var(--text);letter-spacing:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+
+  /* แถบล่าง 4 ปุ่ม */
+  nav.mobile-nav{grid-template-columns:repeat(4,1fr);transition:transform .24s ease,opacity .2s}
+  /* เปิดเมนู: เก็บแถบล่างไว้ก่อน ไม่บังธีมกับปุ่มออกจากระบบ */
+  body:has(.sidebar.open) nav.mobile-nav{transform:translateY(130%);opacity:0;pointer-events:none}
+  .app-shell .sidebar{overflow-y:auto;overscroll-behavior:contain;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .app-shell .sidebar .brand{padding-bottom:16px}
+  .app-shell .sidebar .nav-list{gap:0}
+  .app-shell .sidebar .nav-item{height:44px;min-height:44px;flex:none}
+  .app-shell .sidebar .workspace-label{padding-top:8px;padding-bottom:4px;margin:0}
+
+  /* ตามบริษัท | ตามงาน */
+  .mb-seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;border-radius:14px;background:rgba(255,255,255,.055)}
+  .mb-seg button{min-height:42px;border:0;border-radius:11px;background:none;color:var(--muted);font-size:15px}
+  .mb-seg button.on{background:rgba(226,201,135,.16);color:var(--gold-light);font-weight:600}
+  html[data-theme="silver"] .mb-seg button.on{background:#2C2C30}
+
+  /* เลือกงาน */
+  .mb-chips,.mb-picks{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none;overscroll-behavior-x:contain;position:relative}
+  .mb-chips::-webkit-scrollbar,.mb-picks::-webkit-scrollbar{display:none}
+  .mb-chips button,.mb-picks label{flex:none;min-height:44px;border:0;border-radius:22px;background:rgba(255,255,255,.055);color:var(--text);font-size:14.5px;white-space:nowrap}
+  .mb-chips button{padding:0 14px}
+  .mb-chips b{margin-left:7px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+  .mb-chips .on,.mb-picks .on{background:rgba(226,201,135,.15);color:var(--gold-light);box-shadow:inset 0 0 0 1px var(--gold)}
+  .mb-chips .on b{color:inherit}
+  .mb-picks select{appearance:none;-webkit-appearance:none;height:44px;border:0;background:none;color:inherit;font:inherit;font-size:16px;padding:0 32px 0 15px;border-radius:22px}
+  .mb-picks option{color:#111}
+  .mb-picks label{position:relative}
+  .mb-picks label::after{content:"";position:absolute;right:15px;top:17px;width:6px;height:6px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);pointer-events:none}
+
+  /* การ์ดรายการ */
+  .v2-card.mb-card{padding:0!important;overflow:hidden}
+  .mb-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 14px 6px;font-size:15px;font-weight:600}
+  .mb-h em{font-style:normal;font-weight:400;font-size:13px;color:var(--muted);white-space:nowrap}
+  .mb-h em.soon{color:var(--mid)}.mb-h em.late{color:var(--no)}
+  .mb-row{display:flex;align-items:stretch;min-height:54px}
+  .mb-row+.mb-row,.mb-fold{border-top:1px solid var(--ln)!important}
+  .mb-row button{border:0;background:none;padding:0;color:inherit}
+  .mb-check{flex:none;width:52px;display:grid;place-items:center}
+  .mb-check i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 2px #7d868a;display:grid;place-items:center;font-style:normal;font-size:15px;font-weight:700;line-height:1;color:#0e1f18;transition:background .15s}
+  .mb-check:active i{background:color-mix(in srgb,var(--ok) 45%,transparent)}
+  .mb-row.done .mb-check i{background:var(--ok);box-shadow:none}
+  .mb-row.na .mb-check i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.16)}
+  .mb-main{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:7px 14px 7px 0!important;text-align:left}
+  .mb-name{flex:1;min-width:0;font-size:15.5px;line-height:1.35;overflow-wrap:anywhere}
+  .mb-name small{display:block;margin-top:1px;font-size:13px;color:var(--muted)}
+  .mb-row:is(.done,.na) .mb-name{color:var(--muted)}
+  .mb-row.busy{opacity:.55}
+  .mb-pill{flex:none;font-size:13px;line-height:1.3;padding:6px 11px;border-radius:16px;white-space:nowrap}
+  .mb-pill.done{background:color-mix(in srgb,var(--ok) 17%,transparent);color:color-mix(in srgb,var(--ok) 70%,#fff)}
+  .mb-pill.doing{background:color-mix(in srgb,var(--mid) 17%,transparent);color:color-mix(in srgb,var(--mid) 75%,#fff)}
+  .mb-pill.todo{background:color-mix(in srgb,var(--no) 17%,transparent);color:color-mix(in srgb,var(--no) 65%,#fff)}
+  .mb-pill.na{background:rgba(255,255,255,.07);color:var(--muted)}
+  .mb-fold{width:100%;min-height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border:0;background:none;color:var(--muted);font-size:14.5px}
+  .mb-fold i,.mb-next i{font-style:normal;font-size:20px;transition:transform .2s}
+  .mb-fold[aria-expanded=true] i{transform:rotate(90deg)}
+  .mb-h+.mb-fold{border-top:0!important}
+
+  .mb-sum{padding:0 4px;font-size:15px}
+  .mb-sum>div:first-child{display:flex;justify-content:space-between}
+  .mb-bar{display:flex;gap:3px;height:8px;margin-top:8px}
+  .mb-bar i{border-radius:4px;background:var(--ok)}.mb-bar .doing{background:var(--mid)}.mb-bar .todo{background:var(--no)}
+  .mb-next{min-height:48px;display:flex;align-items:center;justify-content:flex-end;gap:8px;border:0;background:none;color:var(--gold-light);font-size:14.5px;width:100%;padding:0 6px}
+  .mb-next.center{justify-content:center}
+  .mb-count{margin:0 4px 8px;font-size:13px;color:var(--muted)}
+
+  /* แผ่นเลือกสถานะ */
+  .mb-sheet{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:88dvh;margin:0;padding:0;border:0;border-radius:22px 22px 0 0;background:#1f2325;color:var(--text);overflow:auto;overscroll-behavior:contain}
+  html:not([data-theme]) .mb-sheet{background:#151b2e}
+  html[data-theme="silver"] .mb-sheet{background:#1c1c1f}
+  .mb-sheet::backdrop{background:rgba(0,0,0,.62)}
+  .mb-sheet-in{padding:18px 16px calc(12px + env(safe-area-inset-bottom))}
+  .mb-sheet h2{margin:0;font-size:18px}
+  .mb-sheet p{margin:2px 0 0;color:var(--muted);font-size:14px}
+  .mb-opt{width:100%;min-height:54px;display:flex;align-items:center;gap:12px;margin-top:8px;padding:0 16px;border:0;border-radius:14px;background:rgba(255,255,255,.055);color:inherit;font-size:16px;text-align:left}
+  .mb-sheet p+.mb-opt{margin-top:14px}
+  .mb-opt i{width:12px;height:12px;border-radius:50%;background:var(--no)}
+  .mb-opt.doing i{background:var(--mid)}.mb-opt.done i{background:var(--ok)}.mb-opt.na i{background:#8b9296}
+  .mb-opt.on{box-shadow:inset 0 0 0 2px var(--gold);font-weight:600}
+  .mb-more{width:100%;min-height:48px;margin-top:6px;border:0;background:none;color:var(--gold-light);font-size:15px}
+  .mb-more.dim{margin-top:0;color:var(--muted)}
+  .mb-sheet button:focus:not(:focus-visible){outline:0}
+  .mb-sheet[open]{animation:mbUp .2s ease-out}
+  @keyframes mbUp{from{transform:translateY(40%)}}
+
+  .toast.act{left:16px;right:16px;transform:translate(0,15px);justify-content:space-between;padding:2px 12px 2px 16px;border-radius:14px;font-size:14px}
+  .toast.act.show{transform:none}
+}
+@media (max-width:700px) and (prefers-reduced-motion:reduce){.mb-sheet[open]{animation:none}nav.mobile-nav{transition:none}}
