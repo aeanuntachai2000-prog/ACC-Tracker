@@ -2337,8 +2337,11 @@ html:not([data-theme]) .tk{-webkit-backdrop-filter:blur(14px) saturate(140%);bac
 html[data-theme="silver"] .tk{--tk-head:#17171A}
 html[data-theme="gold"] .tk{--tk-head:#212528}
 .tk-table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
-.tk-table thead th{position:sticky;top:68px;z-index:2;padding:9px 4px 8px;background:var(--tk-head);font-size:13px;line-height:1.4;font-weight:600;text-align:center;border-bottom:1px solid var(--dk-line)}
-.tk-table thead small{display:block;font-size:12px;font-weight:500;color:color-mix(in srgb,var(--dk-todo) 55%,#fff)}
+.tk-table thead th{position:sticky;top:68px;z-index:2;padding:9px 4px 8px;background:var(--tk-head);font-size:13px;line-height:1.4;font-weight:600;text-align:center;vertical-align:top;border-bottom:1px solid var(--dk-line)}
+.tk-table thead :is(.name,th:last-child){vertical-align:middle}
+.tk-table thead small{display:block;font-size:12px;font-weight:400;color:var(--dk-sub)}
+.tk-table thead small.due{font-weight:500;color:var(--dk-text)}
+.tk-table thead small.due.soon{color:var(--dk-doing)}.tk-table thead small.due.late{color:#ffb0bf}
 .tk-table thead small.ok{font-weight:400;color:var(--dk-dim)}
 .tk-table .name{text-align:left;padding-left:8px;white-space:nowrap}
 .tk-table tbody th,.tk-table td{height:34px;padding:0 4px;text-align:center;border-top:1px solid color-mix(in srgb,var(--dk-line) 60%,transparent)}
@@ -2353,10 +2356,11 @@ html[data-theme="gold"] .tk{--tk-head:#212528}
 .tk-cell:hover{box-shadow:inset 0 0 0 1px var(--dk-sub)}
 .tk-cell:focus-within{box-shadow:inset 0 0 0 2px var(--gold)}
 .tk-cell:has(select:disabled){opacity:.45}
-.tk-cell.done{color:color-mix(in srgb,var(--dk-done) 75%,#fff)}
+/* ยังไม่เริ่ม = ตัวหนังสือแดงจางไม่มีพื้น · พื้นสีมีเฉพาะงานที่เริ่มแล้ว (เหลือง) กับเสร็จ (เขียวจาง) */
+.tk-cell.done{background:color-mix(in srgb,var(--dk-done) 15%,transparent);color:color-mix(in srgb,var(--dk-done) 75%,#fff)}
 .tk-cell.na{color:var(--dk-dim)}
 .tk-cell.doing{background:color-mix(in srgb,var(--dk-doing) 32%,transparent);color:color-mix(in srgb,var(--dk-doing) 35%,#fff)}
-.tk-cell.todo{background:color-mix(in srgb,var(--dk-todo) 36%,transparent);color:color-mix(in srgb,var(--dk-todo) 25%,#fff)}
+.tk-cell.todo{color:color-mix(in srgb,var(--dk-todo) 86%,#fff)}
 .tk-filter{flex:none;height:48px;padding:0 18px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#b4bac0;font-size:14px}
 .tk-filter.on{background:rgba(226,201,135,.16);border-color:var(--gold);color:var(--gold-light)}
 @media (max-width:1700px){

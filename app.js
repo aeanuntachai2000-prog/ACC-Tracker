@@ -4322,15 +4322,22 @@ function v2TableCell(task, company) {
 function v2CompanyTable(comps) {
   const list = v2PeriodTasks();
   const types = taskTypes.map(t => t.name)
-    .map(type => ({ type, s: v2Stats(list.filter(t => t.task_type === type)) }))
+    .map(type => {
+      const items = list.filter(t => t.task_type === type);
+      // กำหนดส่งที่ใกล้สุดของงานที่ยังค้าง (แบบรายปีแต่ละบริษัทอาจไม่ตรงกัน)
+      const due = items.filter(t => !["เสร็จแล้ว", "ไม่เกี่ยวข้อง"].includes(statusLevel(t.status)))
+        .map(v2DueDate).filter(Boolean).sort((a, b) => a - b)[0];
+      return { type, s: v2Stats(items), due };
+    })
     .filter(x => x.s.required);
+  const dueText = due => due ? `<small class="due ${v2DaysLeftText(due).cls}" title="${v2DaysLeftText(due).text}">ส่ง ${deskDateText(due)}</small>` : "";
   const rows = v2OnlyOpen ? comps.filter(c => c.stats.left) : comps;
   if (!rows.length) return `<p class="v2-empty">${comps.length ? "ไม่มีบริษัทที่ยังค้าง" : "ไม่พบบริษัท"}</p>`;
   return `
     <table class="tk-table">
       <thead><tr>
         <th class="name">บริษัท</th>
-        ${types.map(({ type, s }) => `<th>${escapeHTML(type)}<small class="${s.left ? "" : "ok"}">${s.left ? `ค้าง ${s.left}` : "ครบ"}</small></th>`).join("")}
+        ${types.map(({ type, s, due }) => `<th>${escapeHTML(type)}<small class="${s.left ? "" : "ok"}">${s.left ? `ค้าง ${s.left}` : "ครบ"}</small>${dueText(due)}</th>`).join("")}
         <th>ค้าง</th>
       </tr></thead>
       <tbody>${rows.map(c => {
