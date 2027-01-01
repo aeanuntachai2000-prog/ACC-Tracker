@@ -3114,24 +3114,6 @@ document.addEventListener("click", event => {
   }
 });
 
-document.addEventListener("click", event => {
-  const target = event.target.closest("[data-filter]");
-
-  if (!target) return;
-
-  const filter = target.dataset.filter;
-
-  if (filter === "all") {
-    renderTasksByStatus("all");
-    closeMenu();
-  }
-
-  if (filter === "completed") {
-    renderTasksByStatus("completed");
-    closeMenu();
-  }
-});
-
 
 /* 17. DATE */
 document.getElementById("todayButton")
